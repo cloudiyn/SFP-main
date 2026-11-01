@@ -441,7 +441,16 @@ final class NmsBotFactory {
 
     // ==================== 动作：姿态 / 移动 ====================
 
-    /** 直接改假人朝向（实体追踪器会向周围玩家广播转向） */
+    /**
+     * 直接改假人朝向（实体追踪器会向周围玩家广播转向）。
+     * <p>
+     * 26.3 实测：**只设 {@code yRot} 不够**。玩家的真实视线方向和 Bukkit 的
+     * {@code getLocation().getYaw()} 都是读 {@code LivingEntity#yHeadRot}
+     * （{@code getViewYRot()} / {@code Entity#getBukkitYaw()}），{@code yRot} 只影响
+     * 保存到 NBT 的 {@code Rotation}。所以设完 {@code yRot/xRot} 后必须把头/身旋转
+     * 一起设上 —— 否则假人「数据上转了、实际视线没转」，对着树苗/作物用骨粉会打空
+     * （2.16.2 修复）。
+     */
     static boolean setRotation(JavaPlugin plugin, Player bot, float yaw, float pitch) {
         Object nmsPlayer = nms(plugin, bot);
         if (nmsPlayer == null) return false;
@@ -454,10 +463,28 @@ final class NmsBotFactory {
             }
             setYaw.invoke(nmsPlayer, yaw);
             setPitch.invoke(nmsPlayer, pitch);
+            // 头/身旋转（真实视线来源）：setYHeadRot / setYBodyRot 都在 LivingEntity 上
+            Method setHead = method(nmsPlayer.getClass(), "setYHeadRot", float.class);
+            if (setHead != null) setHead.invoke(nmsPlayer, yaw);
+            Method setBody = method(nmsPlayer.getClass(), "setYBodyRot", float.class);
+            if (setBody != null) setBody.invoke(nmsPlayer, yaw);
+            // 插值用的上一帧值一并写掉，避免观察者（真实客户端）看到转头动画绕远路
+            setFloatField(nmsPlayer, "yHeadRotO", yaw);
+            setFloatField(nmsPlayer, "yBodyRotO", yaw);
             return true;
         } catch (Throwable t) {
             warnOnce(plugin, "setRotation", t);
             return false;
+        }
+    }
+
+    /** 直接写 NMS 的 float 字段（写不进去就静默跳过） */
+    private static void setFloatField(Object target, String name, float value) {
+        try {
+            Field f = field(target.getClass(), name);
+            if (f != null) f.setFloat(target, value);
+        } catch (Throwable ignored) {
+            // 版本漂移时字段可能改名，插值不写不影响功能
         }
     }
 

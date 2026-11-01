@@ -242,7 +242,9 @@ public final class BotActions {
             double z = eye.getZ() + dir.getZ() * d;
             Block block = bot.getWorld().getBlockAt(
                     NumberConversions.floor(x), NumberConversions.floor(y), NumberConversions.floor(z));
-            if (block.isPassable() || block.isLiquid()) {
+            // 只跳过空气/流体：树苗、作物、花等可通行方块仍有描边形状，
+            // 原版玩家视线（ClipContext.Block.OUTLINE）能命中它们并对着它们使用骨粉。
+            if (block.getType().isAir() || block.isLiquid() || block.getBoundingBox().getVolume() <= 0) {
                 prev = block;
                 continue;
             }

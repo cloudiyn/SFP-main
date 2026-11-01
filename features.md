@@ -11,7 +11,7 @@
 - 插件名（`name`）：`SFP-main` —— 决定日志前缀与数据目录（`plugins/SFP-main/`）
 - 主类：`cn.starfallplain.sfpmain.SfpMain`（包名 `cn.starfallplain.sfpmain`、主类 `SfpMain`）
 - 元信息文件：`src/main/resources/paper-plugin.yml`（`version` 由 `${version}` 过滤）
-- 当前版本：**2.16.1**（2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
+- 当前版本：**2.16.2**（2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
 
 ---
 
@@ -746,11 +746,11 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
 |---|---|
 | `attack` | 半径 `attack-range` 内最近的可攻击实体：优先真正的生物，没有生物才打可打碎的盔甲架（跳过其他假人、默认跳过玩家、跳过 marker 与关掉重力的盔甲架）→ `Player#attack(Entity)` + `swingMainHand()`。攻击前先 `NmsBotFactory#chargeAttack` 把 `attackStrengthTicker` 顶满（假人不 tick，原版充能永远停在 0.1，见下方实测坑 5），再 `syncOnGround` 按脚下方块把 NMS `onGround` 校正为 true，**主手是剑时会自动触发原版横扫**；盔甲架在一个动作周期内连打两次（原版要求 5 tick 内两下才碎）；攻击间隔由 `BotActions` 自计时（12 tick ÷ 动作周期，默认 3 个周期 ≈ 0.6 秒），**不再读 `getAttackCooldown()`** |
 | `mine` | 自己走**体素射线**找视线上第一个实体方块 → 按硬度计时（`Block#getBreakSpeed` 返回的是**每 tick 破坏进度**，`ceil(1/进度)` 即所需 tick）→ 到点调 `ServerPlayerGameMode#destroyBlock`（掉落物 / BlockBreakEvent / 统计都走服务端正常流程，**没有原版裂纹动画**） |
-| `use` | 视线命中方块 → `ServerPlayerGameMode#useItemOn`（放置 / 交互）；否则 → `#useItem`（吃 / 拉弓 / 抛竿 / 桶）。**先主手、未 consume 再试副手**（`InteractionResult#consumesAction` 判定）；用完后按 `replenish` 设置补货 |
+| `use` | 视线命中方块 → `ServerPlayerGameMode#useItemOn`（放置 / 交互）；否则 → `#useItem`（吃 / 拉弓 / 抛竿 / 桶）。**先主手、未 consume 再试副手**（`InteractionResult#consumesAction` 判定）；射线按**描边形状**命中（树苗/作物/花这类无碰撞箱方块也能对着用骨粉，2.16.2）；用完后按 `replenish` 设置补货 |
 | `move` | 按 yaw 算水平方向，每 tick 前进 0.216 格（疾跑 0.28）→ `ServerPlayer#snapTo` 改服务端坐标，由实体追踪器广播；脚/头位置被挡时尝试抬一格台阶，落脚高度按 ±5 格内的最近地面贴地 |
 | `jump` | `ServerPlayer#jumpFromGround()`（实测 Motion.y = 0.42） |
 | `sneak` / `sprint` | Bukkit `Player#setSneaking / setSprinting`（置位实体标志并广播） |
-| `look` / `turn` | NMS `setYRot/setXRot`（追踪器会自动广播转向；`/data get entity` 可见 Rotation 变化） |
+| `look` / `turn` | NMS `setYRot/setXRot` + **`setYHeadRot`/`setYBodyRot`**（26.3：真实视线与 Bukkit yaw 读的是 `yHeadRot`，只设 `yRot` 等于没转头，2.16.2；追踪器会自动广播转向，`/data get entity` 可见 Rotation 变化） |
 | `ride` | 视线射线取实体 → `Entity#startRiding(Entity)`；`leaveVehicle()` 下车 |
 | `sleep` / `wakeup` | NMS `startSleeping(BlockPos)`（不校验床）/ `stopSleeping()` |
 | `replenish` / `wolverine` | 按 `replenish-interval-ticks` / `wolverine-interval-ticks` 分频循环；补货只认主手/副手原物品类型，并只在原槽位为空/耗尽时从 9~35 找同类物品 |
@@ -772,7 +772,17 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
 4. **盔甲架要连打两次才碎**：原版 `ArmorStand#hurtServer` 普通伤害分支要求 `mayBuild`，且
    `time - lastHit > 5` 时只广播「打歪」并记 `lastHit`，不扣血 —— 5 tick 内的第二下才 `brokenByPlayer()+kill`。
    所以 `attack` 命中盔甲架时同一周期连调两次 `attack`（动作周期默认 4 tick，天然落在 5 tick 窗口内）。
-5. **攻击充能 `attackStrengthTicker` 冻结（假人打不出伤害的真正原因）**：这个字段只在
+5. **「转了头」的判定分两个字段（2.16.2 的副手失效根因）**：26.3 里 `yRot` 只决定 NBT
+   `Rotation` 与实体追踪广播，**真实视线**走 `LivingEntity#getViewYRot()`/`getViewVector()`，
+   Bukkit 的 `getLocation().getYaw()` 走 `Entity#getBukkitYaw()` —— 这两处读的都是 **`yHeadRot`**。
+   只反射 `setYRot` 会导致「假人数据上转了、实际视线没转」：主手种树苗这类粗瞄准仍能成功，
+   但对着树苗/作物用骨粉会精确地打空（表现为「副手骨粉没用」）。现在 `setRotation` 同时写
+   `yRot/xRot/yHeadRot/yBodyRot`（含插值用的 `*O` 字段）。
+6. **射线要按「描边形状」而不是「碰撞箱」判定**：树苗、作物、花、火把等可通行方块没有碰撞箱，
+   但玩家（`ClipContext.Block.OUTLINE`）能命中并对它们使用物品。`BotActions#lookingAt` 原来用
+   `Block#isPassable()` 整段跳过，结果假人只会瞄到它们背后的地面/方块（2.16.2 起只跳过空气/流体/
+   无描边方块）。
+7. **攻击充能 `attackStrengthTicker` 冻结（假人打不出伤害的真正原因）**：这个字段只在
    `Player#tick()` 里自增（26.3 反编译 `Player.java:303`），而假人没有真实连接、
    `ServerPlayer#tick()` 不会被驱动 → `getAttackCooldown()` 永远是 0.1 左右，原版判定「没蓄满力」：
    伤害只剩两成、没有横扫，用 `>= 0.95` 当攻击门槛时**一次都打不出去**。
