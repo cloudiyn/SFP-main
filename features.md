@@ -11,7 +11,7 @@
 - 插件名（`name`）：`SFP-main` —— 决定日志前缀与数据目录（`plugins/SFP-main/`）
 - 主类：`cn.starfallplain.sfpmain.SfpMain`（包名 `cn.starfallplain.sfpmain`、主类 `SfpMain`）
 - 元信息文件：`src/main/resources/paper-plugin.yml`（`version` 由 `${version}` 过滤）
-- 当前版本：**2.16.2**（2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
+- 当前版本：**2.16.3**（2.16.3 假人出生朝向跟随创建者：`NmsBotFactory#spawn` 现在在 `placeNewPlayer` 之前就按 `Location` 的 yaw/pitch 写好 `yRot/xRot/yHeadRot/yBodyRot`（此前 `ServerPlayer` 构造后朝向是 0/0，等 `applySettings` 再转会让出生包先按「朝 +Z」广播出去）；`/sfp player spawn <名字> <世界> <x> <y> <z>` 只给坐标时，yaw/pitch 也取执行者的朝向（控制台仍是 0/0）；2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
 
 ---
 
@@ -668,6 +668,9 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
 - 皮肤：从创建者 `CraftPlayer#getProfile()` 复制 `textures` 属性；`bot.yml` 的 `skin-source`
   可改为指定玩家名或 `none`（默认皮肤）；留空则看假人设置的 `skin` 项。
 - UUID 由名字派生（`nameUUIDFromBytes("StarfallBot:" + 名字小写)`），所以**名字即身份**，重名直接拒绝。
+- **朝向**：`spawn` 在实体加入世界前就写 `yRot/xRot/yHeadRot/yBodyRot`（2.16.3）——
+  否则 `ServerPlayer` 出生时朝向是 0/0，出生包已按「朝 +Z」广播，观察者会看到假人先歪一下再转过去。
+  重登/重启重建时同样按存档里的 yaw/pitch 出生。
 - 名字规则 `[A-Za-z0-9_]{1,16}`；`max-per-player` 限制每位玩家的数量（0=不限，控制台不计入）。
 - **移除**：反射调 `PlayerList#remove(ServerPlayer)`，再 `Player#remove()` 兜底。
   **不能用 `Bukkit#kick()`** —— 它依赖向客户端发断开包，假连接发不出去，实测移除不掉。
@@ -689,7 +692,7 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
 | 子命令 | 说明 |
 |---|---|
 | `help` | 显示用法（等同不写子命令；2.16.1） |
-| `spawn <名字> [世界 x y z]` | 创建假人（省略坐标 = 当前位置；控制台必须给坐标） |
+| `spawn <名字> [世界 x y z]` | 创建假人（省略坐标 = 当前位置；控制台必须给坐标）。**朝向跟随执行者**：省略坐标时用执行者的位置+朝向，只给坐标时位置用坐标、朝向仍取执行者（2.16.3） |
 | `kill [名字]` / `killall` | 移除假人 / 移除全部（后者另需 `sfpmenu.bot.killall`） |
 | `list` | 列出假人：位置、在线状态、当前持续动作 |
 | `select <名字>` / `selection` | 设定 / 查看默认假人（之后命令可省略名字） |

@@ -33,7 +33,7 @@ import java.util.Map;
  * 未知子命令统一提示「未知子命令：xxx」+ 最接近的写法 + 用法入口，完整用法见
  * {@code /sfp player help}（不带子命令输入 {@code /sfp player} 同效）。
  * <pre>
- *   /sfp player spawn &lt;名字&gt; [世界 x y z]   在当前所在位置创建假人
+ *   /sfp player spawn &lt;名字&gt; [世界 x y z]   创建假人（位置/朝向默认跟随执行者）
  *   /sfp player kill [名字] / killall         移除假人 / 移除全部（需 sfpmenu.bot.killall）
  *   /sfp player list                          列出全部假人
  *   /sfp player select &lt;名字&gt; / selection    设默认假人 / 看默认假人
@@ -205,6 +205,12 @@ public class BotCommand implements BasicCommand {
             } catch (NumberFormatException e) {
                 send(sender, "bot.bad-coords", "<red>坐标格式不正确，应为数字。</red>", Map.of());
                 return;
+            }
+            // 朝向跟随执行者：只给了坐标时 Location 的 yaw/pitch 是 0，假人会直挺挺朝 +Z。
+            // 期望是「我朝哪看，假人出生就朝哪看」（2.16.3）。
+            if (sender instanceof Player player) {
+                loc.setYaw(player.getYaw());
+                loc.setPitch(player.getPitch());
             }
         } else if (args.length > 2) {
             // 给了世界 / 坐标但没写全（例如 spawn 名字 world 100 64）：

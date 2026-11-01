@@ -268,6 +268,11 @@ final class NmsBotFactory {
                     + " 可能出现在默认位置。");
         }
 
+        // 朝向：创建时就把头/身旋转写成目标朝向（2.16.3）。
+        // ServerPlayer 构造出来时 yRot/xRot/yHeadRot 全是 0，如果等到 applySettings 再转，
+        // 出生包已经按「朝 +Z」广播出去了，玩家会看到假人先歪一下再转正。
+        applyRotation(plugin, serverPlayer, loc.getYaw(), loc.getPitch());
+
         // 4) 本地假连接 + 数据包监听器
         Class<?> packetFlowClass = clazz(PACKET_FLOW);
         Object serverbound = enumValue(packetFlowClass, "SERVERBOUND");
@@ -454,6 +459,17 @@ final class NmsBotFactory {
     static boolean setRotation(JavaPlugin plugin, Player bot, float yaw, float pitch) {
         Object nmsPlayer = nms(plugin, bot);
         if (nmsPlayer == null) return false;
+        return applyRotation(plugin, nmsPlayer, yaw, pitch);
+    }
+
+    /**
+     * 在 NMS 实体对象上直接写朝向（{@link #setRotation} 与 {@link #spawn} 共用）。
+     * <p>
+     * 放在这里而不是只写 {@code setRotation}，是为了让**创建假人的第一帧**就带着朝向：
+     * 假人出生时如果朝向是默认的 0/0，观察者会看到它先朝 +Z 站一下再被转过去
+     * （出生包与随后的转向包之间至少差一个 tick）。
+     */
+    private static boolean applyRotation(JavaPlugin plugin, Object nmsPlayer, float yaw, float pitch) {
         try {
             Method setYaw = method(nmsPlayer.getClass(), "setYRot", float.class);
             Method setPitch = method(nmsPlayer.getClass(), "setXRot", float.class);
