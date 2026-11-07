@@ -72,6 +72,9 @@ public final class BotActions {
     private record FishState(long castTick, long deadlineTick) {
     }
 
+    /** 使用/挖掘的视线长度（方块）。假人比真玩家够得远一点，5.0 是此前实测可用的上限。 */
+    private static final double USE_REACH = 5.0;
+
     private final SfpMain plugin;
     private final BotManager manager;
     private final BotConfig config;
@@ -318,11 +321,12 @@ public final class BotActions {
     /** 持续使用：视线命中方块 → 放置/交互；否则 → 使用手持物品 */
     private void useTick(Player bot) {
         rememberHands(bot);
-        Target target = lookingAt(bot, 5.0);
-        if (target != null) activateVault(bot, target.block());
+        // 命中判定走原版 Entity#pick（真正的进入面），别用 lookingAt 的「按相邻采样点猜面」
+        NmsBotFactory.Pick hit = NmsBotFactory.pickBlock(plugin, bot, USE_REACH);
+        if (hit != null) activateVault(bot, hit.block());
         boolean consumed = false;
         for (String hand : new String[]{"MAIN_HAND", "OFF_HAND"}) {
-            if (target != null) consumed = NmsBotFactory.useItemOn(plugin, bot, target.block(), target.face(), target.hitPos(), hand);
+            if (hit != null) consumed = NmsBotFactory.useItemOn(plugin, bot, hit.block(), hit.face(), hit.hitPos(), hand);
             if (!consumed) consumed = NmsBotFactory.useItem(plugin, bot, hand);
             if (consumed) break;
         }

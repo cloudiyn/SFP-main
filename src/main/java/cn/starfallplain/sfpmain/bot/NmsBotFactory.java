@@ -807,6 +807,57 @@ final class NmsBotFactory {
                 .getMethod("consumesAction").invoke(result));
     }
 
+    /** 原版视线命中结果：命中的方块 / 进入面 / 命中点 */
+    record Pick(Block block, BlockFace face, org.bukkit.util.Vector hitPos) {
+    }
+
+    /**
+     * 原版视线命中（{@code Entity#pick}，等价客户端每 tick 的 {@code player.pick}）：
+     * 从眼睛沿视线做 {@code level.clip(ClipContext.Block.OUTLINE, Fluid.NONE)}，
+     * 返回命中方块、**真正的进入面**和命中点。
+     * <p>
+     * 不用 {@code World#rayTraceBlocks}（实测对假人返回 null）；也不能只靠自写体素步进猜面：
+     * 斜着看时「从哪一面进入」按相邻采样点变化轴推断很容易猜错，摆放方块时就会落到错误的面上
+     * （2.16.6 修「假人 use 放不出泥土」）。原版 {@code Entity#pick} 直接给 clip 的进入面，最准。
+     *
+     * @param reach 视线长度（方块，5.0 = 假人的作用距离上限）
+     * @return 命中信息；视线前方没有方块时返回 null
+     */
+    static Pick pickBlock(JavaPlugin plugin, Player bot, double reach) {
+        Object nmsPlayer = nms(plugin, bot);
+        if (nmsPlayer == null) return null;
+        try {
+            Method pick = method(nmsPlayer.getClass(), "pick", double.class, float.class, boolean.class);
+            if (pick == null) {
+                warnOnce(plugin, "pickBlock", "pick 不存在");
+                return null;
+            }
+            Object hitResult = pick.invoke(nmsPlayer, reach, 1.0f, false);
+            if (hitResult == null || !NMS_BLOCK_HIT.equals(hitResult.getClass().getName())) return null;
+            Method getPos = method(hitResult.getClass(), "getBlockPos");
+            Method getDir = method(hitResult.getClass(), "getDirection");
+            Method getLoc = method(hitResult.getClass(), "getLocation");
+            if (getPos == null || getDir == null || getLoc == null) {
+                warnOnce(plugin, "pickBlock", "BlockHitResult 取值方法不存在");
+                return null;
+            }
+            Object pos = getPos.invoke(hitResult);
+            Object dir = getDir.invoke(hitResult);
+            Object loc = getLoc.invoke(hitResult);
+            int bx = (Integer) method(pos.getClass(), "getX").invoke(pos);
+            int by = (Integer) method(pos.getClass(), "getY").invoke(pos);
+            int bz = (Integer) method(pos.getClass(), "getZ").invoke(pos);
+            BlockFace face = BlockFace.valueOf(((Enum<?>) dir).name());
+            double x = (Double) method(loc.getClass(), "x").invoke(loc);
+            double y = (Double) method(loc.getClass(), "y").invoke(loc);
+            double z = (Double) method(loc.getClass(), "z").invoke(loc);
+            return new Pick(bot.getWorld().getBlockAt(bx, by, bz), face, new org.bukkit.util.Vector(x, y, z));
+        } catch (Throwable t) {
+            warnOnce(plugin, "pickBlock", t);
+            return null;
+        }
+    }
+
     /**
      * 右键「使用/放置」在指定方块面上（放方块、开箱子、按按钮……）。
      * 走服务端 {@code ServerPlayerGameMode#useItemOn}，与真客户端右键方块同路径。
