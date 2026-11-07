@@ -451,6 +451,33 @@ public final class TeleportManager {
         return true;
     }
 
+    /**
+     * 立即传送（跳过 {@code teleport.delay-seconds} 预热，2.16.5）。
+     * <p>
+     * 给「假人的创建者用 /tpahere 召唤假人」这条通道用：创建者要的是即点即到，
+     * 不需要 3 秒倒计时、粒子与打断判定。安全落点、/back 记录、音效仍照常走
+     * {@link #executeTeleport(Player, Location)}，保证与普通传送行为一致；
+     * <b>冷却由调用方决定</b>（这条通道明确不记冷却）。
+     * <p>
+     * 若该玩家身上还挂着一次延迟传送的倒计时任务，先静默取消 —— 否则旧任务到点
+     * 会把他再传一次。
+     */
+    public boolean teleportInstant(Player player, StoredLocation target) {
+        if (player == null || target == null) return false;
+        if (!target.worldExists()) return false;
+
+        Location dest = target.toLocation();
+        if (dest == null) return false;
+
+        if (config.isSafeLocation()) {
+            dest = findSafeLocation(dest);
+        }
+
+        cancelPending(player, false);
+        executeTeleport(player, dest);
+        return true;
+    }
+
     /** 立即执行传送（记录 /back、标记内部传送、播放音效） */
     private void executeTeleport(Player player, Location dest) {
         // 传送前记录原位置（用于再次 /back）

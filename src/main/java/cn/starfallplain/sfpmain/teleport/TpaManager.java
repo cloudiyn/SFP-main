@@ -103,7 +103,13 @@ public final class TpaManager {
         }
 
         long now = System.currentTimeMillis();
-        Long until = requestCooldowns.get(from.getUniqueId());
+        // 「创建者召唤自己的假人」（/tpahere 假人）走快速通道（2.16.5）：
+        // 不查发起冷却、接受后立即传送且不记传送冷却 —— 创建者拿它当随时可用的锚点。
+        BotManager bots = plugin.getBotManager();
+        boolean creatorHere = type == Type.HERE && bots != null
+                && bots.isOwnedBy(target.getUniqueId(), from.getUniqueId());
+
+        Long until = creatorHere ? null : requestCooldowns.get(from.getUniqueId());
         if (until != null && until > now) {
             Map<String, String> ph = new HashMap<>();
             ph.put("seconds", String.valueOf((until - now + 999) / 1000));
@@ -149,11 +155,12 @@ public final class TpaManager {
 
         pending.put(targetId, new Pending(from.getUniqueId(), from.getName(), targetName,
                 type, now + expire * 1000L, task));
-        requestCooldowns.put(from.getUniqueId(), now + config.getTpaRequestCooldownSeconds() * 1000L);
-
+        // 快速通道不记发起冷却：否则创建者刚召唤完自己的假人，紧接着 /tpa 别人会被自己挡 3 秒
+        if (!creatorHere) {
+            requestCooldowns.put(from.getUniqueId(), now + config.getTpaRequestCooldownSeconds() * 1000L);
+        }
         // 假人没有真人点按钮 → 自动接受（延迟一 tick：等发起者先收到「已发送」回执，
-        // 后续走与 /tpaccept 完全相同的逻辑，延迟传送 / 安全落点 / 冷却都不跳过）
-        BotManager bots = plugin.getBotManager();
+        // 后续走与 /tpaccept 完全相同的逻辑；创建者召唤自己的假人时 accept 内部走快速通道）
         if (bots != null && bots.isBot(target.getUniqueId())) {
             Bukkit.getScheduler().runTaskLater(plugin, () -> {
                 Player t = Bukkit.getPlayer(targetId);
@@ -330,9 +337,22 @@ public final class TpaManager {
         plugin.getConfigManager().messages().send(from, "tpa.accepted-from",
                 "<green>{target} 接受了你的请求，正在传送……</green>", ph);
 
-        // 统一走 TeleportManager，自动带上安全落点、延迟传送与音效
+        // 统一走 TeleportManager，自动带上安全落点、延迟传送与音效；
+        // 但「创建者用 /tpahere 召唤自己的假人」是快速通道（2.16.5）：
+        // 跳过 delay-seconds 预热、不记传送冷却，并显式校正假人头部角度
+        //（假人的真实视线读 NMS yHeadRot，Bukkit teleport 只保证 yRot 到位）。
+        BotManager bots = plugin.getBotManager();
+        boolean creatorHere = p.type() == Type.HERE && bots != null
+                && bots.isBot(target.getUniqueId())
+                && bots.isOwnedBy(target.getUniqueId(), from.getUniqueId());
+
         boolean ok;
-        if (p.type() == Type.TO) {
+        if (creatorHere) {
+            ok = teleportManager.teleportInstant(target, StoredLocation.of(from.getLocation()));
+            if (ok) {
+                bots.fixTeleportRotation(target, from.getYaw(), from.getPitch(), from.getEyeLocation());
+            }
+        } else if (p.type() == Type.TO) {
             ok = teleportManager.teleport(from, StoredLocation.of(target.getLocation()));
             if (ok) teleportManager.applyTeleportCooldown(from, config.getTpaTeleportCooldownSeconds());
         } else {

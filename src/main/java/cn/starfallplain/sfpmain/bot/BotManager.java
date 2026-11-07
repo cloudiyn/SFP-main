@@ -16,6 +16,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.io.File;
 import java.io.IOException;
@@ -233,6 +234,38 @@ public class BotManager {
     /** 取在线假人实体；不在线返回 null */
     public Player online(Bot bot) {
         return Bukkit.getPlayer(bot.uuid);
+    }
+
+    /** 该假人是否由指定玩家创建（控制台创建的假人没有创建者，返回 false） */
+    public boolean isOwnedBy(UUID botUuid, UUID playerUuid) {
+        Bot bot = byUuid(botUuid);
+        return bot != null && bot.owner != null && bot.owner.equals(playerUuid);
+    }
+
+    /**
+     * 假人实体传送后校正朝向（2.16.5）。
+     * <p>
+     * 假人的「真实视线」读 NMS 的 {@code yHeadRot}，而 Bukkit 的 {@code teleport} 只保证
+     * {@code yRot} 到位 —— 不显式同步会表现为「人已经过去了、头还朝着传送前的方向」。
+     * <p>
+     * 落点通常与创建者重叠（tpahere 就是传到创建者身上），这时沿用创建者的朝向；
+     * 若安全落点把假人挪开了一格以上，则转身面向创建者。
+     *
+     * @param botEntity  假人实体（必须在线）
+     * @param yaw        兜底朝向（一般取落点/创建者的 yaw）
+     * @param pitch      兜底俯仰
+     * @param creatorEye 创建者的眼睛位置；为 null 时只用 yaw/pitch
+     */
+    public void fixTeleportRotation(Player botEntity, float yaw, float pitch, Location creatorEye) {
+        if (botEntity == null) return;
+        Location eye = botEntity.getEyeLocation();
+        if (creatorEye != null && creatorEye.getWorld() == eye.getWorld()
+                && creatorEye.distanceSquared(eye) > 1.0) {
+            Location look = eye.clone().setDirection(creatorEye.toVector().subtract(eye.toVector()));
+            NmsBotFactory.setRotation(plugin, botEntity, look.getYaw(), look.getPitch());
+            return;
+        }
+        NmsBotFactory.setRotation(plugin, botEntity, yaw, pitch);
     }
 
     // ==================== 启动重建 ====================

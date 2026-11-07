@@ -11,7 +11,7 @@
 - 插件名（`name`）：`SFP-main` —— 决定日志前缀与数据目录（`plugins/SFP-main/`）
 - 主类：`cn.starfallplain.sfpmain.SfpMain`（包名 `cn.starfallplain.sfpmain`、主类 `SfpMain`）
 - 元信息文件：`src/main/resources/paper-plugin.yml`（`version` 由 `${version}` 过滤）
-- 当前版本：**2.16.4**（2.16.4 三项假人改进：① **驻留** —— `bots.yml` 新增 `homes` 段记录每个假人最后所在的位置与朝向（创建/删除/在线保存时刷新），`/sfp player spawn <名字>` 省略坐标时优先回原地生成（世界不存在则报错提示），`kill` 只删假人本体记录、**不删驻地**，所以删掉再 spawn 仍回原处；② **自动接受 tpa** —— 传送请求的目标是假人时，延迟一 tick 走与 `/tpaccept` 相同的 `accept` 流程（假人不会点按钮，请求不必等到过期）；③ **攻击按手持武器结算** —— 假人不是被 `ServerPlayer#tick` 驱动的真客户端，原版 `LivingEntity#detectEquipmentUpdates()` 从不运行，装备的 `ATTACK_DAMAGE` 修饰符挂不上（实测手持木剑只有 1.0 点伤害）；现在 `NmsBotFactory#attack` 在出手前反射调用它同步装备，木剑 4 / 下界合金剑 8、锋利每级加成与附魔都按武器结算；同时**假人攻击永远打不碎盔甲架**（取消原「同一周期连打两下」的逻辑，改由 `BotListener` 在 `EntityDamageByEntityEvent` 里取消假人对盔甲架的全部伤害，横扫误伤同样被挡）；2.16.3 假人出生朝向跟随创建者：`NmsBotFactory#spawn` 现在在 `placeNewPlayer` 之前就按 `Location` 的 yaw/pitch 写好 `yRot/xRot/yHeadRot/yBodyRot`（此前 `ServerPlayer` 构造后朝向是 0/0，等 `applySettings` 再转会让出生包先按「朝 +Z」广播出去）；`/sfp player spawn <名字> <世界> <x> <y> <z>` 只给坐标时，yaw/pitch 也取执行者的朝向（控制台仍是 0/0）；2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
+- 当前版本：**2.16.5**（2.16.5 两项：① **假人 `use` 能开宝库** —— 原版 `VaultBlock#useItemOn` 只在方块状态为 ACTIVE 时接受钥匙，而 ACTIVE 靠「附近有被探测到的玩家」在状态刷新时切换（默认 `activation_range` 4 格），假人站在 4~5 格的使用距离上按了等于白按；且开过一次后假人进入 `rewarded_players` 会被探测排除，只有假人在场时宝库再也回不到 ACTIVE。现在 `BotActions#useTick` 在视线命中 `Material.VAULT`、方块是 INACTIVE、且假人手里拿着该宝库的 `key_item`、还没开过时，先把 blockstate 的 `vault_state` 拉成 ACTIVE 再交给原版逻辑校验钥匙/发战利品；② **创建者召唤自己的假人即点即到** —— `/tpahere` 的目标是发起者**自己创建的假人**时走快速通道：跳过 `tpa.request-cooldown-seconds` 发起冷却、跳过 `teleport.delay-seconds` 传送预热、不记 `tpa.teleport-cooldown-seconds` 传送冷却（其他组合仍走原流程），并且传送后显式同步假人的 `yRot/xRot/yHeadRot/yBodyRot`（落点与创建者重叠时沿用创建者朝向，被安全落点挪开 >1 格则转身面向创建者），修掉「人到了头还朝着旧方向」；2.16.4 三项假人改进：① **驻留** —— `bots.yml` 新增 `homes` 段记录每个假人最后所在的位置与朝向（创建/删除/在线保存时刷新），`/sfp player spawn <名字>` 省略坐标时优先回原地生成（世界不存在则报错提示），`kill` 只删假人本体记录、**不删驻地**，所以删掉再 spawn 仍回原处；② **自动接受 tpa** —— 传送请求的目标是假人时，延迟一 tick 走与 `/tpaccept` 相同的 `accept` 流程（假人不会点按钮，请求不必等到过期）；③ **攻击按手持武器结算** —— 假人不是被 `ServerPlayer#tick` 驱动的真客户端，原版 `LivingEntity#detectEquipmentUpdates()` 从不运行，装备的 `ATTACK_DAMAGE` 修饰符挂不上（实测手持木剑只有 1.0 点伤害）；现在 `NmsBotFactory#attack` 在出手前反射调用它同步装备，木剑 4 / 下界合金剑 8、锋利每级加成与附魔都按武器结算；同时**假人攻击永远打不碎盔甲架**（取消原「同一周期连打两下」的逻辑，改由 `BotListener` 在 `EntityDamageByEntityEvent` 里取消假人对盔甲架的全部伤害，横扫误伤同样被挡）；2.16.3 假人出生朝向跟随创建者：`NmsBotFactory#spawn` 现在在 `placeNewPlayer` 之前就按 `Location` 的 yaw/pitch 写好 `yRot/xRot/yHeadRot/yBodyRot`（此前 `ServerPlayer` 构造后朝向是 0/0，等 `applySettings` 再转会让出生包先按「朝 +Z」广播出去）；`/sfp player spawn <名字> <世界> <x> <y> <z>` 只给坐标时，yaw/pitch 也取执行者的朝向（控制台仍是 0/0）；2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
 
 ---
 
@@ -524,6 +524,19 @@ request(from, target, type)
 （`BotManager#isBot` 判定），延迟一 tick 直接走 `accept(target, fromName)`（与 `/tpaccept` 同一条
 路径，仍过并发/过期检查），请求不会被晾到过期。因此「假人驻地 + 自动接受 tpa」可以当作传送锚点用。
 
+**创建者召唤自己的假人：快速通道（2.16.5）**：`/tpahere 假人名` 的发起者正是该假人的创建者时，
+整条链路跳过所有等待：
+- 发起时既不查 `tpa.request-cooldown-seconds`、也不记这笔发起冷却（创建者可以连续召唤，
+  召唤完立刻 `/tpa` 别人也不会被自己挡 3 秒）；
+- 接受后走 `TeleportManager#teleportInstant`：跳过 `teleport.delay-seconds` 的倒计时 / 粒子 / 移动打断，
+  安全落点、`/back` 记录与传送音效仍走 `executeTeleport`；且**不**调用 `applyTeleportCooldown`；
+- 传送后 `BotManager#fixTeleportRotation` 显式写 NMS `yRot/xRot/yHeadRot/yBodyRot`：
+  假人的真实视线（`getViewYRot`）与 Bukkit yaw 都读 `yHeadRot`，而 `Player#teleport` 只保证 `yRot` 到位，
+  不同步就是「人到了、头还朝着传送前的方向」。落点与创建者重叠（tpahere 就是传到创建者位置）时
+  沿用创建者的 yaw/pitch；被安全落点挪开 >1 格时转身看向创建者的眼睛位置。
+- 判定条件：`TpaManager` 用 `BotManager#isOwnedBy(假人UUID, 发起者UUID)`；控制台创建的假人 `owner == null`，
+  不会命中快速通道。非创建者发来的请求仍是 2.16.4 的「自动接受 + 正常延迟/冷却」。
+
 **回应界面形式可切换（偏好存数据库）**：`/tpaui` 命令，或直接点界面里的
 「切换界面」（弹窗）/「[切换为弹窗]」（聊天）按钮 —— 三者都走 `TpaManager#switchUi`：
 切换 `tpa_ui_preferences`（`dialog` / `tui`，默认 `dialog`），并**立即用新形式重发**
@@ -758,7 +771,7 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
 |---|---|
 | `attack` | 半径 `attack-range` 内最近的可攻击实体：优先真正的生物，没有生物才打可打碎的盔甲架（跳过其他假人、默认跳过玩家、跳过 marker 与关掉重力的盔甲架）→ 出手前 `NmsBotFactory#syncEquipment` 反射调 `LivingEntity#detectEquipmentUpdates()` 把主手武器的 `ATTACK_DAMAGE` 修饰符挂上（假人不 tick，原版从不挂 → 木剑只有 1.0 点，见实测坑 8）→ `chargeAttack` 顶满 `attackStrengthTicker`（见实测坑 7）→ `syncOnGround` 校正 NMS `onGround`（**主手是剑时会触发原版横扫**）→ `Player#attack(Entity)` + `swingMainHand()`；**盔甲架永远打不碎**：不连打两次，`BotListener` 在 `EntityDamageByEntityEvent` 里取消假人对盔甲架的全部伤害（2.16.4）；攻击间隔由 `BotActions` 自计时（12 tick ÷ 动作周期，默认 3 个周期 ≈ 0.6 秒），**不再读 `getAttackCooldown()`** |
 | `mine` | 自己走**体素射线**找视线上第一个实体方块 → 按硬度计时（`Block#getBreakSpeed` 返回的是**每 tick 破坏进度**，`ceil(1/进度)` 即所需 tick）→ 到点调 `ServerPlayerGameMode#destroyBlock`（掉落物 / BlockBreakEvent / 统计都走服务端正常流程，**没有原版裂纹动画**） |
-| `use` | 视线命中方块 → `ServerPlayerGameMode#useItemOn`（放置 / 交互）；否则 → `#useItem`（吃 / 拉弓 / 抛竿 / 桶）。**先主手、未 consume 再试副手**（`InteractionResult#consumesAction` 判定）；射线按**描边形状**命中（树苗/作物/花这类无碰撞箱方块也能对着用骨粉，2.16.2）；用完后按 `replenish` 设置补货 |
+| `use` | 视线命中方块 → `ServerPlayerGameMode#useItemOn`（放置 / 交互）；否则 → `#useItem`（吃 / 拉弓 / 抛竿 / 桶）。**先主手、未 consume 再试副手**（`InteractionResult#consumesAction` 判定）；射线按**描边形状**命中（树苗/作物/花这类无碰撞箱方块也能对着用骨粉，2.16.2）；用完后按 `replenish` 设置补货。**目标是宝库时（2.16.5）**：若方块 `vault_state` 是 INACTIVE、假人手里拿着该宝库的 `key_item` 且还没开过，先用 `Block#setBlockData` 把状态拉成 ACTIVE 再交互（原版 `VaultBlock#useItemOn` 只认 ACTIVE，见实测坑 9） |
 | `move` | 按 yaw 算水平方向，每 tick 前进 0.216 格（疾跑 0.28）→ `ServerPlayer#snapTo` 改服务端坐标，由实体追踪器广播；脚/头位置被挡时尝试抬一格台阶，落脚高度按 ±5 格内的最近地面贴地 |
 | `jump` | `ServerPlayer#jumpFromGround()`（实测 Motion.y = 0.42） |
 | `sneak` / `sprint` | Bukkit `Player#setSneaking / setSprinting`（置位实体标志并广播） |
@@ -809,6 +822,15 @@ PlayerList#placeNewPlayer(connection, player, cookie)            ← 服务端�
    现在 `NmsBotFactory#attack` 出手前反射调 `detectEquipmentUpdates()`（public）同步装备，
    木剑 4 / 下界合金剑 8、锋利等级的附魔加成都能按武器结算。注意别改成「自己读写属性修饰符」，
    原版 `Player#attack` 还会叠加 `getEnchantedDamage` 与 `weaponItem.getAttackDamageBonus`。
+9. **宝库（Vault）只在 ACTIVE 时接受钥匙（2.16.5）**：原版 `VaultBlock#useItemOn` 第一行就是
+   `state.getValue(STATE) == VaultState.ACTIVE`，而 ACTIVE 是 `VaultState#tickAndGetNext` 在状态刷新时
+   按 `VaultSharedData#updateConnectedPlayersWithinRange` 的结果切的 —— 探测范围由 `activation_range`
+   （默认 4.0）决定，**不包括 rewarded_players**。于是有两个坑：①假人射线够 5 格，4~5 格之间按了白按；
+   ②开过一次后假人进 `rewarded_players` 被探测排除，只有假人在场时宝库再也回不到 ACTIVE。
+   实测（独立测试服）：假人**会被原版 PlayerDetector 探测为 connected player**，站在宝库旁边按下使用时
+   2.16.4 的代码本来就能开（拿到成就、钥匙被消耗）；坏掉的只是「远一点」和「开过之后」这两种情况。
+   现在 `BotActions#activateVault` 在 INACTIVE + 手里有钥匙 + 未 rewarded 时把 blockstate 拉成 ACTIVE
+   （宝库状态更新被 `pauseStateUpdatingUntil` 暂停 20 tick，足够本 tick 的插入完成）。
 
 **`biting` 字段**是 private，反射读取时必须 `getDeclaredField` + `setAccessible`
 （`Class#getField` 只找 public，找不到会走负缓存 —— 而 `ConcurrentHashMap` 不接受 null 值，

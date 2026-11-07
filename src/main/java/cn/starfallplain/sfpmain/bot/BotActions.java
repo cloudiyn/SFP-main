@@ -319,6 +319,7 @@ public final class BotActions {
     private void useTick(Player bot) {
         rememberHands(bot);
         Target target = lookingAt(bot, 5.0);
+        if (target != null) activateVault(bot, target.block());
         boolean consumed = false;
         for (String hand : new String[]{"MAIN_HAND", "OFF_HAND"}) {
             if (target != null) consumed = NmsBotFactory.useItemOn(plugin, bot, target.block(), target.face(), target.hitPos(), hand);
@@ -326,6 +327,39 @@ public final class BotActions {
             if (consumed) break;
         }
         replenishAfterUse(bot);
+    }
+
+    /**
+     * 假人 use 要能开宝库（2.16.5）。
+     * <p>
+     * 原版 {@code VaultBlock#useItemOn} 只在方块状态为 ACTIVE 时才接受钥匙，而 ACTIVE 由
+     * 「附近有被探测到的玩家」在状态刷新时切换：
+     * <ul>
+     *   <li>探测范围 {@code activation_range} 默认 4 格，而假人的使用射线够到 5 格 ——
+     *       站在 4~5 格之间按时宝库仍是 INACTIVE，按了等于白按；</li>
+     *   <li>开过一次后假人进入 {@code rewarded_players}，会被探测排除，只有假人在场时
+     *       宝库再也回不到 ACTIVE。</li>
+     * </ul>
+     * 所以假人对着宝库按下使用键时，把 INACTIVE 主动拉成 ACTIVE，再交给原版逻辑校验钥匙、
+     * 生成战利品。只在该假人「手里有对应钥匙、且还没开过这个宝库」时才拉状态，
+     * 避免空手站着把方块状态每 4 tick 抖一次；已 UNLOCKING / EJECTING 的宝库不动。
+     */
+    private void activateVault(Player bot, Block block) {
+        if (block.getType() != Material.VAULT) return;
+        if (!(block.getBlockData() instanceof org.bukkit.block.data.type.Vault data)) return;
+        if (data.getVaultState() != org.bukkit.block.data.type.Vault.State.INACTIVE) return;
+        if (!(block.getState() instanceof org.bukkit.block.Vault vault)) return;
+        ItemStack key = vault.getKeyItem();
+        if (key == null || key.getType().isAir()) return;
+        if (vault.hasRewardedPlayer(bot.getUniqueId())) return;
+        PlayerInventory inv = bot.getInventory();
+        ItemStack main = inv.getItemInMainHand();
+        ItemStack off = inv.getItemInOffHand();
+        boolean holdsKey = (main != null && main.getType() == key.getType())
+                || (off != null && off.getType() == key.getType());
+        if (!holdsKey) return;
+        data.setVaultState(org.bukkit.block.data.type.Vault.State.ACTIVE);
+        block.setBlockData(data, true);
     }
 
     /**
