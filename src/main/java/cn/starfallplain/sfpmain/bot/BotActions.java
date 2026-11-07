@@ -213,14 +213,8 @@ public final class BotActions {
         long readyAt = attackReadyAt.getOrDefault(bot.getUniqueId(), 0L);
         if (ticks < readyAt) return;
         attackReadyAt.put(bot.getUniqueId(), ticks + attackCooldownCycles);
-        if (target instanceof ArmorStand) {
-            // 原版盔甲架：第一下只算「打歪」（5 tick 内没有第二下就永远是这一下），
-            // 5 tick 内的第二下才真正打碎。真人靠连点，假人一个动作周期直接连调两次。
-            NmsBotFactory.chargeAttack(plugin, bot);
-            NmsBotFactory.attack(plugin, bot, target);
-            NmsBotFactory.attack(plugin, bot, target);
-            return;
-        }
+        // 盔甲架不再连打两下：原版 5 tick 内两下会打碎盔甲架，而假人攻击不应破坏盔甲架
+        // （另外 BotListener 会兜底取消假人对盔甲架的伤害，横扫误伤也一样）。
         NmsBotFactory.chargeAttack(plugin, bot);
         NmsBotFactory.attack(plugin, bot, target);
     }

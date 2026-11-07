@@ -1,12 +1,15 @@
 package cn.starfallplain.sfpmain.bot;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import org.bukkit.entity.ArmorStand;
+import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -48,6 +51,21 @@ public class BotListener implements Listener {
         BotManager.Bot bot = manager.byUuid(clicked.getUniqueId());
         if (bot != null) {
             manager.invsee(clicker, bot);
+        }
+    }
+
+    /**
+     * 假人攻击不应把盔甲架打掉：取消假人（含横扫、假人为源的弹射物）对盔甲架的伤害。
+     * 原版盔甲架 5 tick 内挨两下就会碎，仅靠动作节流挡不住，必须在这里兜底。
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onArmorStandDamage(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof ArmorStand)) return;
+        BotManager manager = plugin.getBotManager();
+        if (manager == null || !manager.getConfig().isEnabled()) return;
+        Entity damager = event.getDamager();
+        if (damager instanceof Player attacker && manager.isBot(attacker.getUniqueId())) {
+            event.setCancelled(true);
         }
     }
 

@@ -242,6 +242,7 @@ bot:
     - "<dark_gray>设置键：collidable invulnerable wolverine look_at_entity pickup_items replenish autofish skin</dark_gray>"
     - "<dark_gray>省略 [名字] 时使用默认假人（用 /sfp player select <名字> 设定）；未知子命令会提示最接近的写法</dark_gray>"
   created: "<green>已创建假人「{name}」（{location}），它会保持所在区块加载。</green>"
+  spawn-resident: "<gray>「{name}」上次在 {location}，已在原位置生成。</gray>"
   removed: "<green>已移除假人「{name}」。</green>"
   removed-all: "<green>已移除全部假人（{count} 个）。</green>"
   not-found: "<red>不存在名为「{name}」的假人。</red>"

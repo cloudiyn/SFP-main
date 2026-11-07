@@ -1,6 +1,7 @@
 package cn.starfallplain.sfpmain.teleport;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.config.Messages;
 import cn.starfallplain.sfpmain.config.module.TeleportConfig;
 import cn.starfallplain.sfpmain.teleport.db.StoredLocation;
@@ -150,8 +151,18 @@ public final class TpaManager {
                 type, now + expire * 1000L, task));
         requestCooldowns.put(from.getUniqueId(), now + config.getTpaRequestCooldownSeconds() * 1000L);
 
-        // 交付请求：按接收者自己的「传送回应界面」偏好（dialog / tui）
-        deliver(target, from, type, expire);
+        // 假人没有真人点按钮 → 自动接受（延迟一 tick：等发起者先收到「已发送」回执，
+        // 后续走与 /tpaccept 完全相同的逻辑，延迟传送 / 安全落点 / 冷却都不跳过）
+        BotManager bots = plugin.getBotManager();
+        if (bots != null && bots.isBot(target.getUniqueId())) {
+            Bukkit.getScheduler().runTaskLater(plugin, () -> {
+                Player t = Bukkit.getPlayer(targetId);
+                if (t != null) accept(t, from.getName());
+            }, 1L);
+        } else {
+            // 交付请求：按接收者自己的「传送回应界面」偏好（dialog / tui）
+            deliver(target, from, type, expire);
+        }
 
         // 回执给发起者
         Map<String, String> ph = new HashMap<>();

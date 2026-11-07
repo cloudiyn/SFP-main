@@ -626,12 +626,29 @@ final class NmsBotFactory {
                 warnOnce(plugin, "attack", "Player#attack 不存在");
                 return false;
             }
+            // 假人不走 ServerPlayer#tick，原版不会替它把手持物品的属性修饰符挂到
+            // ATTACK_DAMAGE 上（实测木剑仍是 1.0）→ 攻击前手动触发一次装备变更检测。
+            syncEquipment(plugin, nmsPlayer);
             attack.invoke(nmsPlayer, nmsTarget);
             bot.swingMainHand();
             return true;
         } catch (Throwable t) {
             warnOnce(plugin, "attack", t);
             return false;
+        }
+    }
+
+    /** 手动触发一次原版装备变更检测，让手持物品的属性修饰符生效 */
+    private static void syncEquipment(JavaPlugin plugin, Object nmsPlayer) {
+        try {
+            Method detect = method(nmsPlayer.getClass(), "detectEquipmentUpdates");
+            if (detect == null) {
+                warnOnce(plugin, "detectEquipmentUpdates", "LivingEntity#detectEquipmentUpdates 不存在");
+                return;
+            }
+            detect.invoke(nmsPlayer);
+        } catch (Throwable t) {
+            warnOnce(plugin, "detectEquipmentUpdates", t);
         }
     }
 

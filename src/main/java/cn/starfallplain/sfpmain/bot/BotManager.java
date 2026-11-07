@@ -84,11 +84,17 @@ public class BotManager {
         }
     }
 
+    /** 假人最后所在的位置（/sfp player spawn 不带坐标时回到这里；kill 后仍保留） */
+    public record Home(String world, double x, double y, double z, float yaw, float pitch) {
+    }
+
     private final SfpMain plugin;
     private final BotConfig config;
     private final File dataFile;
     /** 小写名字 → 记录 */
     private final Map<String, Bot> bots = new LinkedHashMap<>();
+    /** 小写名字 → 最后所在位置（假人被删后仍保留，供下次 spawn 原地生成） */
+    private final Map<String, Home> homes = new LinkedHashMap<>();
     /** 执行者 UUID → 其选定的假人名字（小写） */
     private final Map<UUID, String> selection = new LinkedHashMap<>();
     /** 玩家 UUID → 个人默认配置（创建假人时套用） */
@@ -154,6 +160,11 @@ public class BotManager {
     }
 
     // ==================== 查询 ====================
+
+    /** 该名字假人最后所在的位置；没有记录返回 null（假人被删后记录仍保留） */
+    public Home home(String name) {
+        return name == null ? null : homes.get(name.toLowerCase());
+    }
 
     /** 假人记录文件（data/bots.yml，供自检读取） */
     public File dataFile() {
@@ -319,6 +330,7 @@ public class BotManager {
             if (personal != null) bot.settings.putAll(personal);
         }
         bots.put(name.toLowerCase(), bot);
+        recordHome(bot);
         applySettings(bot);
         saveData();
 
@@ -346,6 +358,7 @@ public class BotManager {
         if (online != null) {
             NmsBotFactory.remove(plugin, online);
         }
+        recordHome(bot);   // 删掉也记住最后位置：下次 spawn 不带坐标就回原地
         actions.onBotRemoved(bot.uuid);
         dropSelection(bot.uuid);
         saveData();
@@ -367,6 +380,9 @@ public class BotManager {
             }
             actions.onBotRemoved(bot.uuid);
             dropSelection(bot.uuid);
+        }
+        for (Bot bot : bots.values()) {
+            recordHome(bot);
         }
         bots.clear();
         saveData();
@@ -1115,6 +1131,20 @@ public class BotManager {
                 }
             }
         }
+        ConfigurationSection homeSection = yml.getConfigurationSection("homes");
+        if (homeSection != null) {
+            for (String key : homeSection.getKeys(false)) {
+                String path = "homes." + key + ".";
+                try {
+                    homes.put(key.toLowerCase(), new Home(
+                            yml.getString(path + "world", "world"),
+                            yml.getDouble(path + "x"), yml.getDouble(path + "y"), yml.getDouble(path + "z"),
+                            (float) yml.getDouble(path + "yaw"), (float) yml.getDouble(path + "pitch")));
+                } catch (Exception e) {
+                    plugin.getLogger().warning("读取假人驻地失败（" + key + "）：" + e.getMessage());
+                }
+            }
+        }
         ConfigurationSection configs = yml.getConfigurationSection("player-configs");
         if (configs != null) {
             for (String key : configs.getKeys(false)) {
@@ -1148,6 +1178,18 @@ public class BotManager {
         }
     }
 
+    /** 刷新某个假人在「驻地」里的位置（在线时取实时位置，离线时用记录里的坐标） */
+    private void recordHome(Bot bot) {
+        Player online = online(bot);
+        if (online != null && !online.isDead()) {
+            Location loc = online.getLocation();
+            homes.put(bot.name.toLowerCase(), new Home(loc.getWorld().getName(),
+                    loc.getX(), loc.getY(), loc.getZ(), loc.getYaw(), loc.getPitch()));
+        } else {
+            homes.put(bot.name.toLowerCase(), new Home(bot.world, bot.x, bot.y, bot.z, bot.yaw, bot.pitch));
+        }
+    }
+
     /** 保存记录（创建 / 删除 / 改设置后都会调用；在线假人的位置同步刷新） */
     public void saveData() {
         YamlConfiguration yml = new YamlConfiguration();
@@ -1155,7 +1197,8 @@ public class BotManager {
                 "假人记录：服务器重启后插件会按这里的内容重建假人。",
                 "一般不需要手动编辑；直接删掉某个条目也能阻止它下次被重建。",
                 "settings = 假人设置，actions = 持续动作（重启后继续执行）。",
-                "player-configs = 每位玩家的默认配置（创建假人时套用）。"));
+                "player-configs = 每位玩家的默认配置（创建假人时套用）。",
+                "homes = 假人最后所在的位置（/sfp player spawn 不带坐标时回到原地，删掉假人也不清）。"));
         for (Bot bot : bots.values()) {
             // 在线假人刷新一次位置，重启后回到最后所在处
             Player online = online(bot);
@@ -1168,6 +1211,7 @@ public class BotManager {
                 bot.yaw = loc.getYaw();
                 bot.pitch = loc.getPitch();
             }
+            recordHome(bot);
             String path = "bots." + bot.name.toLowerCase() + ".";
             yml.set(path + "name", bot.name);
             yml.set(path + "uuid", bot.uuid.toString());
@@ -1186,6 +1230,16 @@ public class BotManager {
                 for (BotAction a : bot.actions) names.add(a.name());
                 yml.set(path + "actions", names);
             }
+        }
+        for (Map.Entry<String, Home> entry : homes.entrySet()) {
+            Home home = entry.getValue();
+            String path = "homes." + entry.getKey() + ".";
+            yml.set(path + "world", home.world());
+            yml.set(path + "x", home.x());
+            yml.set(path + "y", home.y());
+            yml.set(path + "z", home.z());
+            yml.set(path + "yaw", home.yaw());
+            yml.set(path + "pitch", home.pitch());
         }
         for (Map.Entry<UUID, Map<BotSettings, Boolean>> entry : playerConfigs.entrySet()) {
             String path = "player-configs." + entry.getKey() + ".";

@@ -219,14 +219,32 @@ public class BotCommand implements BasicCommand {
                     "<red>坐标要么不写，要么写全：/sfp player spawn <名字> <世界> <x> <y> <z></red>",
                     Map.of());
             return;
-        } else if (sender instanceof Player player) {
-            world = player.getWorld();
-            loc = player.getLocation();
         } else {
-            send(sender, "bot.need-coords",
-                    "<red>控制台执行时必须给出坐标：/sfp player spawn <名字> <世界> <x> <y> <z></red>",
-                    Map.of());
-            return;
+            // 没给坐标：优先「驻留」——回到该假人上一次所在的位置（kill 后记录仍保留），
+            // 没有记录时才退回执行者当前位置。
+            BotManager.Home home = manager.home(name);
+            World homeWorld = home == null ? null : Bukkit.getWorld(home.world());
+            if (home != null && homeWorld != null) {
+                world = homeWorld;
+                loc = new Location(homeWorld, home.x(), home.y(), home.z(), home.yaw(), home.pitch());
+                send(sender, "bot.spawn-resident",
+                        "<gray>「{name}」上次在 {location}，已在原位置生成。</gray>",
+                        Map.of("name", name, "location",
+                                homeWorld.getName() + " " + Math.round(home.x()) + ", "
+                                        + Math.round(home.y()) + ", " + Math.round(home.z())));
+            } else if (home != null && !(sender instanceof Player)) {
+                send(sender, "bot.world-not-found", "<red>找不到世界「{world}」。</red>",
+                        Map.of("world", home.world()));
+                return;
+            } else if (sender instanceof Player player) {
+                world = player.getWorld();
+                loc = player.getLocation();
+            } else {
+                send(sender, "bot.need-coords",
+                        "<red>控制台执行时必须给出坐标：/sfp player spawn <名字> <世界> <x> <y> <z></red>",
+                        Map.of());
+                return;
+            }
         }
 
         manager.create(sender, name, world, loc);
