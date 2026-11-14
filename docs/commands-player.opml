@@ -1,0 +1,119 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<opml version="2.0">
+  <head>
+    <title>星落平原 SFP-main · 玩家命令</title>
+    <ownerName>SFP-main</ownerName>
+  </head>
+  <body>
+    <outline text="星落平原 · 玩家命令">
+      <outline text="菜单与界面">
+        <outline text="/menu（/m）">
+          <outline text="打开主菜单：所有功能收进 GUI，不用记命令。" />
+          <outline text="权限：sfpmenu.player（所有人默认拥有）" />
+        </outline>
+        <outline text="/menuui">
+          <outline text="查看当前界面样式（弹窗 dialogUI / 箱子）" />
+          <outline text="/menuui dialogui">
+            <outline text="切换为弹窗界面，下次打开生效" />
+          </outline>
+          <outline text="/menuui box">
+            <outline text="切换为箱子界面，下次打开生效" />
+          </outline>
+          <outline text="主菜单里也有等价的切换按钮" />
+        </outline>
+        <outline text="菜单钟（无需命令）">
+          <outline text="按服务器配方合成「钟」，手持右键直接打开菜单" />
+          <outline text="带附魔光效，可当普通物品保存" />
+          <outline text="右键 = 打开菜单；不消耗" />
+        </outline>
+      </outline>
+      <outline text="返回与随机传送（权限 sfpmenu.teleport）">
+        <outline text="/back">
+          <outline text="返回上一次传送前的位置；死亡后可用于返回死亡点捡尸" />
+        </outline>
+        <outline text="/rtp">
+          <outline text="随机传送：在当前世界 ±50000 范围内找一处安全落点" />
+          <outline text="默认仅主世界可用（可配置）" />
+          <outline text="默认冷却 10 分钟（可配置）" />
+        </outline>
+      </outline>
+      <outline text="个人家 /home">
+        <outline text="/home">
+          <outline text="打开家列表（GUI 左键传送 / 右键删除）" />
+        </outline>
+        <outline text="/home 名称">
+          <outline text="直接传送到某个家" />
+        </outline>
+        <outline text="/sethome [名称]">
+          <outline text="把当前位置设为家，省略名称时默认叫 home" />
+        </outline>
+        <outline text="/delhome 名称">
+          <outline text="删除指定家" />
+        </outline>
+        <outline text="/homes">
+          <outline text="在聊天栏列出自己的所有家" />
+        </outline>
+        <outline text="规则">
+          <outline text="默认最多 5 个家（sfpmenu.home.bypass-limit 可绕过上限）" />
+          <outline text="家名只能字母 / 数字 / 下划线，长度 1~16" />
+          <outline text="设置家与传送回家各有冷却" />
+        </outline>
+      </outline>
+      <outline text="公共传送点 /warp">
+        <outline text="/warp">
+          <outline text="打开公共传送点列表（左键传送 / 右键删除）" />
+        </outline>
+        <outline text="/warp 名称">
+          <outline text="直接传送到某个公共传送点" />
+        </outline>
+        <outline text="/warps">
+          <outline text="在聊天栏列出所有公共传送点" />
+        </outline>
+        <outline text="公共传送点由管理员用 /setwarp 创建" />
+      </outline>
+      <outline text="玩家传送 /tpa">
+        <outline text="/tpa 玩家名">
+          <outline text="请求传送到对方身边" />
+        </outline>
+        <outline text="/tpahere 玩家名">
+          <outline text="请求对方传送到你身边" />
+        </outline>
+        <outline text="/tpaccept [玩家名]">
+          <outline text="接受传送请求；省略玩家名 = 最近一个待处理请求" />
+        </outline>
+        <outline text="/tpdeny [玩家名]">
+          <outline text="拒绝传送请求；省略玩家名 = 最近一个" />
+        </outline>
+        <outline text="/tpaui">
+          <outline text="切换回应界面：弹窗 ↔ 聊天可点击按钮" />
+        </outline>
+        <outline text="规则">
+          <outline text="请求 60 秒后过期（可配置）" />
+          <outline text="每位接收者只保留一个待处理请求（新请求会覆盖旧的）" />
+          <outline text="发起请求有 3 秒冷却（可配置）" />
+        </outline>
+      </outline>
+      <outline text="垃圾桶与自动清扫">
+        <outline text="/trashbin">
+          <outline text="打开垃圾桶，取回被清扫掉的物品（权限 sfpmenu.player）" />
+          <outline text="默认容量 486 件，超出后丢弃最旧的" />
+          <outline text="被清扫物品默认进桶，可随时点回背包" />
+        </outline>
+        <outline text="清扫提醒">
+          <outline text="默认 15 分钟一轮，提前 60 / 30 / 10 秒广播" />
+          <outline text="可看 Tab / 计分板上的倒计时，或用 PAPI 占位符 %stf_cleantime%" />
+        </outline>
+      </outline>
+      <outline text="界面与操作小贴士">
+        <outline text="传送 / 家 / 传送点列表：左键传送、右键删除" />
+        <outline text="延迟传送：等待期间移动（跨越方块）会打断传送" />
+        <outline text="弹窗界面与箱子界面共用同一份数据，随时可切换" />
+        <outline text="所有面向玩家的提示语都在 messages.yml，服务器可自定义" />
+      </outline>
+      <outline text="玩家命令相关权限">
+        <outline text="sfpmenu.player：打开菜单、/trashbin（所有人默认拥有）" />
+        <outline text="sfpmenu.teleport：/back /rtp /home /warp /tpa 等全部传送命令（所有人默认拥有）" />
+      </outline>
+    </outline>
+  </body>
+</opml>

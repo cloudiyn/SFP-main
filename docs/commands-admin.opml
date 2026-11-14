@@ -1,0 +1,285 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<opml version="2.0">
+  <head>
+    <title>星落平原 SFP-main · 管理命令</title>
+    <ownerName>SFP-main</ownerName>
+  </head>
+  <body>
+    <outline text="星落平原 · 管理命令">
+      <outline text="先看这里">
+        <outline text="工作模式 config.yml 的 mode">
+          <outline text="full = 全部功能；punish-only = 只装处罚系统与 /sfp，群组子服用" />
+          <outline text="punish-only 下菜单 / 传送 / 扫地 / 垃圾桶 / 假人 / 显示命令完全不注册" />
+          <outline text="模式改动需重启服务器" />
+        </outline>
+        <outline text="开关类改动（各 yml 的 enabled）必须重启；参数类改动用 /sfp reload" />
+        <outline text="权限检查写在各命令 execute 内：无权限会提示「需要 &lt;节点&gt;」，命令仍可见" />
+      </outline>
+      <outline text="玩家命令（完整清单）">
+        <outline text="菜单与界面">
+          <outline text="/menu（/m）打开主菜单" />
+          <outline text="/menuui / /menuui dialogui / /menuui box 切换界面样式" />
+          <outline text="菜单钟：合成后手持右键打开菜单" />
+        </outline>
+        <outline text="传送">
+          <outline text="/back 返回上次传送前位置 / 死亡点" />
+          <outline text="/rtp 随机传送（当前世界 ±50000，默认仅主世界）" />
+          <outline text="/home [名称] / /sethome [名称] / /delhome 名称 / /homes" />
+          <outline text="/warp [名称] / /warps" />
+          <outline text="/tpa 玩家名 / /tpahere 玩家名 / /tpaccept [玩家名] / /tpdeny [玩家名] / /tpaui" />
+          <outline text="/trashbin 打开垃圾桶" />
+        </outline>
+      </outline>
+      <outline text="公共传送点管理">
+        <outline text="/setwarp 名称">
+          <outline text="在当前位置创建公共传送点（权限 sfpmenu.warp.set，默认 OP）" />
+        </outline>
+        <outline text="/delwarp 名称">
+          <outline text="删除公共传送点（权限 sfpmenu.warp.delete，默认 OP）" />
+        </outline>
+        <outline text="/warps">
+          <outline text="列出全部公共传送点（含世界与坐标）" />
+        </outline>
+      </outline>
+      <outline text="/sfp 管理与调试（权限 sfpmenu.admin）">
+        <outline text="/sfp reload">
+          <outline text="重载配置；开关类改动仍需重启服务器" />
+        </outline>
+        <outline text="/sfp status">
+          <outline text="运行状态总览：模块开关 + 各模块实时数据" />
+        </outline>
+        <outline text="/sfp test">
+          <outline text="全量自检：配置、菜单、数据层、传送内容、功能模块，输出报告" />
+        </outline>
+        <outline text="/sfp db">
+          <outline text="数据库概览：文件、版本、journal 模式、各表行数" />
+          <outline text="/sfp db tables">
+            <outline text="每张表的列名与行数" />
+          </outline>
+          <outline text="/sfp db homes [玩家名]">
+            <outline text="某玩家的家（默认自己），并标出世界是否存在" />
+          </outline>
+          <outline text="/sfp db warps">
+            <outline text="全部公共传送点" />
+          </outline>
+          <outline text="/sfp db back [玩家名]">
+            <outline text="某玩家的 /back 记录" />
+          </outline>
+          <outline text="/sfp db check">
+            <outline text="PRAGMA integrity_check / foreign_key_check" />
+          </outline>
+          <outline text="/sfp db checkpoint">
+            <outline text="把 WAL 合并回主库，便于直接拷 .db 备份" />
+          </outline>
+        </outline>
+        <outline text="/sfp sweep（权限 sfpmenu.clean.manage）">
+          <outline text="自动扫地管理" />
+          <outline text="/sfp sweep on | off">
+            <outline text="开启 / 关闭自动扫地" />
+          </outline>
+          <outline text="/sfp sweep except add 世界 区块X 区块Z">
+            <outline text="添加扫地例外区块" />
+          </outline>
+          <outline text="/sfp sweep except remove 世界 区块X 区块Z">
+            <outline text="移除例外区块" />
+          </outline>
+          <outline text="例外区块持久化在 data/sweep.db" />
+        </outline>
+      </outline>
+      <outline text="假人 /sfp player（简写 /sfp fp，权限 sfpmenu.bot）">
+        <outline text="通用规则">
+          <outline text="大部分子命令的「假人名」可省略：省略时用 select 设定的默认假人；第一个参数恰好是已存在假人名会被吃掉" />
+          <outline text="未知子命令会回显输入 + 最接近写法 + 用法入口" />
+          <outline text="完整用法：/sfp player help（或不带子命令）" />
+        </outline>
+        <outline text="创建与移除">
+          <outline text="/sfp player spawn 名字 [世界 x y z]">
+            <outline text="创建假人（2.16.4 起优先回驻地：不写坐标时先回上次所在位置，没有驻地才用执行者当前位置）；控制台必须写全「世界 x y z」；只写坐标时朝向跟随执行者" />
+          </outline>
+          <outline text="/sfp player kill [名字]">
+            <outline text="移除假人本体记录，保留驻地" />
+          </outline>
+          <outline text="/sfp player killall">
+            <outline text="一次移除全部假人（另需 sfpmenu.bot.killall）" />
+          </outline>
+          <outline text="/sfp player respawn [名字]">
+            <outline text="复活已死亡的假人" />
+          </outline>
+        </outline>
+        <outline text="查询与选择">
+          <outline text="/sfp player list">
+            <outline text="列出全部假人" />
+          </outline>
+          <outline text="/sfp player select 名字">
+            <outline text="设为默认假人" />
+          </outline>
+          <outline text="/sfp player selection">
+            <outline text="查看当前默认假人" />
+          </outline>
+          <outline text="/sfp player status [名字]">
+            <outline text="生命 / 饱食度 / 位置 / 设置 / 动作" />
+          </outline>
+          <outline text="/sfp player distance [名字]">
+            <outline text="与你之间的距离" />
+          </outline>
+        </outline>
+        <outline text="背包与皮肤">
+          <outline text="/sfp player invsee [名字]">
+            <outline text="打开假人背包（右键假人同效，物品栏可编辑）" />
+          </outline>
+          <outline text="/sfp player skin 玩家名 [名字]">
+            <outline text="复制某玩家的皮肤" />
+          </outline>
+        </outline>
+        <outline text="传送与转移">
+          <outline text="/sfp player tp [名字]">
+            <outline text="传送到假人身边" />
+          </outline>
+          <outline text="/sfp player tphere [名字]">
+            <outline text="把假人拉到你身边" />
+          </outline>
+          <outline text="/sfp player tps [名字]">
+            <outline text="与你交换位置" />
+          </outline>
+          <outline text="/sfp player expme [名字]">
+            <outline text="把假人的经验转给自己" />
+          </outline>
+          <outline text="/sfp player cmd 命令...">
+            <outline text="以假人身份执行命令（假人需有权限，可 op 提权）" />
+          </outline>
+        </outline>
+        <outline text="物品与手势">
+          <outline text="/sfp player drop [名字]">
+            <outline text="丢掉主手 1 个" />
+          </outline>
+          <outline text="/sfp player dropstack [名字]">
+            <outline text="丢掉主手整叠" />
+          </outline>
+          <outline text="/sfp player dropinv [名字]">
+            <outline text="丢掉整个背包" />
+          </outline>
+          <outline text="/sfp player swap [名字]">
+            <outline text="主副手互换（等价 F 键）" />
+          </outline>
+          <outline text="/sfp player hold 1-9 [名字]">
+            <outline text="切换快捷栏槽位" />
+          </outline>
+        </outline>
+        <outline text="假人设置">
+          <outline text="/sfp player set [名字] 键 true|false">
+            <outline text="修改单个假人的设置" />
+            <outline text="collidable：碰撞盒（false 时其他玩家可穿过假人）" />
+            <outline text="invulnerable：无敌（false 时会受伤、挨饿）" />
+            <outline text="wolverine：超级回复（定时把生命与饱食度回满）" />
+            <outline text="look_at_entity：自动看向附近的可攻击实体（配合 attack 打怪）" />
+            <outline text="pickup_items：拾取掉落物（受 bot.yml 的 pickup-whitelist 限制）" />
+            <outline text="replenish：自动补充快捷栏（快捷栏空位从背包补货）" />
+            <outline text="autofish：自动钓鱼（手持鱼竿时自动抛竿、等咬钩、收竿）" />
+            <outline text="skin：创建时使用创建者自己的皮肤" />
+          </outline>
+          <outline text="/sfp player config list | set 键 true|false | clear">
+            <outline text="个人默认配置：下次创建假人时套用" />
+          </outline>
+        </outline>
+        <outline text="持续动作（再次执行同一命令关闭该动作）">
+          <outline text="/sfp player attack [名字]">
+            <outline text="攻击：按手持武器结算伤害，不会打碎盔甲架" />
+          </outline>
+          <outline text="/sfp player mine [名字]">
+            <outline text="挖掘视线内的方块" />
+          </outline>
+          <outline text="/sfp player use [名字]">
+            <outline text="右键使用：原版视线命中 + 主手→副手机制，可放方块 / 用工具 / 开宝库" />
+          </outline>
+          <outline text="/sfp player move [名字]">
+            <outline text="持续移动" />
+          </outline>
+          <outline text="/sfp player stop [名字]">
+            <outline text="停止全部持续动作" />
+          </outline>
+        </outline>
+        <outline text="一次性动作">
+          <outline text="/sfp player jump [名字]">
+            <outline text="跳一次" />
+          </outline>
+          <outline text="/sfp player sneak [名字] [on|off]">
+            <outline text="潜行；省略 on|off 为切换" />
+          </outline>
+          <outline text="/sfp player sprint [名字] [on|off]">
+            <outline text="疾跑；省略 on|off 为切换" />
+          </outline>
+          <outline text="/sfp player look [名字] [x y z]">
+            <outline text="看向坐标；省略坐标则看向你（控制台必须给坐标）" />
+          </outline>
+          <outline text="/sfp player turn [名字] 度数">
+            <outline text="原地转向，正数右转" />
+          </outline>
+          <outline text="/sfp player ride [名字]">
+            <outline text="骑上面前的实体，再执行一次下车" />
+          </outline>
+          <outline text="/sfp player sleep [名字]">
+            <outline text="睡觉" />
+          </outline>
+          <outline text="/sfp player wakeup [名字]">
+            <outline text="起床" />
+          </outline>
+        </outline>
+        <outline text="小贴士">
+          <outline text="假人是真玩家实体，会保区块加载，也会出现在服务器在线玩家列表（/list）里、被计分板统计到" />
+          <outline text="右键假人 = 打开可编辑物品栏（主手 / 副手实时修改）" />
+          <outline text="创建者的 /tpahere 目标是自己创建的假人时即点即到（无预热、无冷却，并校正头部朝向）" />
+        </outline>
+      </outline>
+      <outline text="处罚系统（7 个命令，权限 sfpmenu.punish.*，默认仅 OP）">
+        <outline text="/sfpcheck 处罚ID或玩家名">
+          <outline text="查询处罚历史（sfpmenu.punish.check）" />
+        </outline>
+        <outline text="/sfpwarn 在线玩家 原因">
+          <outline text="警告（仅在线，sfpmenu.punish.warn）" />
+        </outline>
+        <outline text="/sfpkick 在线玩家 原因">
+          <outline text="踢出（仅在线，sfpmenu.punish.kick）" />
+        </outline>
+        <outline text="/sfpban 玩家 时间 原因">
+          <outline text="封禁，可对离线玩家（sfpmenu.punish.ban）" />
+        </outline>
+        <outline text="/sfpmute 玩家 时间 原因">
+          <outline text="禁言，可对离线玩家（sfpmenu.punish.mute）" />
+        </outline>
+        <outline text="/sfpunban 玩家名">
+          <outline text="解除封禁，目标取自数据库（sfpmenu.punish.unban）" />
+        </outline>
+        <outline text="/sfpunmute 玩家名">
+          <outline text="解除禁言，目标取自数据库（sfpmenu.punish.unmute）" />
+        </outline>
+        <outline text="时间写法">
+          <outline text="w 周 / d 天 / h 时 / m 分 / s 秒，可组合可乱序；perm = 永久" />
+          <outline text="7d = 7 天" />
+          <outline text="12h = 12 小时" />
+          <outline text="1d2h30m = 1 天 2 小时 30 分" />
+          <outline text="90s = 90 秒" />
+          <outline text="perm = 永久" />
+        </outline>
+        <outline text="数据存 data/punish.db；封禁 / 踢出延迟 1 tick 执行，跨服玩家不会卡在「加载地形中」" />
+      </outline>
+      <outline text="权限节点速查（16 个，均在 paper-plugin.yml 声明）">
+        <outline text="sfpmenu.player —— 所有人：菜单、/trashbin" />
+        <outline text="sfpmenu.teleport —— 所有人：全部传送命令" />
+        <outline text="sfpmenu.home.bypass-limit —— 无默认：绕过家数量上限" />
+        <outline text="sfpmenu.warp.set —— OP：/setwarp" />
+        <outline text="sfpmenu.warp.delete —— OP：/delwarp" />
+        <outline text="sfpmenu.admin —— OP：/sfp reload / status / db / test" />
+        <outline text="sfpmenu.clean.manage —— OP：/sfp sweep" />
+        <outline text="sfpmenu.bot —— OP：/sfp player 全部子命令" />
+        <outline text="sfpmenu.bot.killall —— OP：/sfp player killall" />
+        <outline text="sfpmenu.punish.check —— OP：/sfpcheck" />
+        <outline text="sfpmenu.punish.warn —— OP：/sfpwarn" />
+        <outline text="sfpmenu.punish.kick —— OP：/sfpkick" />
+        <outline text="sfpmenu.punish.ban —— OP：/sfpban" />
+        <outline text="sfpmenu.punish.mute —— OP：/sfpmute" />
+        <outline text="sfpmenu.punish.unban —— OP：/sfpunban" />
+        <outline text="sfpmenu.punish.unmute —— OP：/sfpunmute" />
+      </outline>
+    </outline>
+  </body>
+</opml>
