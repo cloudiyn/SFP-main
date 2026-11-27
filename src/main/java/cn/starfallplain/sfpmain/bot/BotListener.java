@@ -73,12 +73,20 @@ public class BotListener implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof BotInventoryHolder holder) {
             holder.manager().click(event, holder);
+        } else if (event.getView().getTopInventory().getHolder() instanceof BotSequenceHolder holder) {
+            holder.manager().click(event, holder);
+        } else if (event.getView().getTopInventory().getHolder() instanceof BotStepMenuHolder holder) {
+            holder.manager().clickStepMenu(event, holder);
         }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof BotInventoryHolder holder) {
+            holder.manager().drag(event);
+        } else if (event.getView().getTopInventory().getHolder() instanceof BotSequenceHolder holder) {
+            holder.manager().drag(event);
+        } else if (event.getView().getTopInventory().getHolder() instanceof BotStepMenuHolder holder) {
             holder.manager().drag(event);
         }
     }

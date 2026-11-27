@@ -66,6 +66,10 @@ public class BotManager {
         float pitch;
         final Map<BotSettings, Boolean> settings = new EnumMap<>(BotSettings.class);
         final EnumSet<BotAction> actions = EnumSet.noneOf(BotAction.class);
+        /** 动作序列（2.16.8）：在 GUI 里编辑，由 BotActions 按顺序执行 */
+        final List<BotSequenceStep> sequence = new ArrayList<>();
+        /** 序列跑完后是否从头再跑 */
+        boolean sequenceLoop;
 
         Bot(String name, UUID uuid, UUID owner, String world,
             double x, double y, double z, float yaw, float pitch) {
@@ -104,6 +108,8 @@ public class BotManager {
     private final BotActions actions;
     /** 实时背包编辑器（仅主线程访问） */
     private final BotInventoryManager inventories;
+    /** 动作序列可视化编辑器（仅主线程访问） */
+    private final BotSequenceManager sequences;
     /** 定期清理假连接积压数据包的任务 */
     private BukkitTask drainTask;
 
@@ -113,6 +119,7 @@ public class BotManager {
         this.dataFile = DatabaseFileResolver.resolveDataFile(plugin, "bots.yml");
         this.actions = new BotActions(plugin, this, config);
         this.inventories = new BotInventoryManager(plugin, this);
+        this.sequences = new BotSequenceManager(plugin, this);
         loadData();
         startDrainTask();
     }
@@ -144,6 +151,7 @@ public class BotManager {
     /** 插件卸载：停掉周期任务（假人实体本身随服务端关闭而消失） */
     public void shutdown() {
         inventories.shutdown();
+        sequences.shutdown();
         actions.shutdown();
         if (drainTask != null) {
             drainTask.cancel();
@@ -658,6 +666,11 @@ public class BotManager {
         return inventories;
     }
 
+    /** 动作序列可视化编辑器（2.16.8） */
+    public BotSequenceManager sequences() {
+        return sequences;
+    }
+
     /** 丢弃手持物品（1 个） */
     public boolean drop(CommandSender sender, Bot bot) {
         Player online = online(bot);
@@ -1158,6 +1171,8 @@ public class BotManager {
                             (float) yml.getDouble(path + "yaw"), (float) yml.getDouble(path + "pitch"));
                     loadSettings(yml.getConfigurationSection(path + "settings"), bot.settings);
                     loadActions(yml.getStringList(path + "actions"), bot.actions);
+                    loadSequence(yml.getStringList(path + "sequence"), bot.sequence);
+                    bot.sequenceLoop = yml.getBoolean(path + "sequence-loop", false);
                     bots.put(key.toLowerCase(), bot);
                 } catch (Exception e) {
                     plugin.getLogger().warning("读取假人记录失败（" + key + "）：" + e.getMessage());
@@ -1208,6 +1223,15 @@ public class BotManager {
         for (String name : raw) {
             BotAction action = BotAction.byKey(name);
             if (action != null) target.add(action);
+        }
+    }
+
+    /** 读取动作序列（格式 {@code TYPE:ticks:param}，坏条目跳过） */
+    private void loadSequence(List<String> raw, List<BotSequenceStep> target) {
+        if (raw == null) return;
+        for (String line : raw) {
+            BotSequenceStep step = BotSequenceStep.parse(line);
+            if (step != null) target.add(step);
         }
     }
 
@@ -1263,6 +1287,12 @@ public class BotManager {
                 for (BotAction a : bot.actions) names.add(a.name());
                 yml.set(path + "actions", names);
             }
+            if (!bot.sequence.isEmpty()) {
+                List<String> steps = new ArrayList<>();
+                for (BotSequenceStep step : bot.sequence) steps.add(step.serialize());
+                yml.set(path + "sequence", steps);
+            }
+            yml.set(path + "sequence-loop", bot.sequenceLoop);
         }
         for (Map.Entry<String, Home> entry : homes.entrySet()) {
             Home home = entry.getValue();

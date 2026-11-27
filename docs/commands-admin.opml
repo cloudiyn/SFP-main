@@ -189,7 +189,7 @@
             <outline text="挖掘视线内的方块" />
           </outline>
           <outline text="/sfp player use [名字]">
-            <outline text="右键使用：原版视线命中 + 主手→副手机制，可放方块 / 用工具 / 开宝库" />
+            <outline text="右键使用：原版视线命中 + 主手→副手机制，可放方块 / 用工具 / 开宝库 / 喝药水与不祥之瓶（2.16.8）" />
           </outline>
           <outline text="/sfp player move [名字]">
             <outline text="持续移动" />
@@ -222,6 +222,20 @@
           </outline>
           <outline text="/sfp player wakeup [名字]">
             <outline text="起床" />
+          </outline>
+        </outline>
+        <outline text="动作序列可视化编辑器（2.16.8）">
+          <outline text="/sfp player sequence [名字]（别名 seq）">
+            <outline text="打开箱子界面把动作编成有先后、带时长的序列（仿 Modrinth NPC Plugin 的点击动作编辑方式）" />
+            <outline text="步骤类型：攻击 / 挖掘 / 使用 / 移动 / 潜行 / 疾跑 / 跳跃 / 换手 / 切快捷栏 / 转向 / 等待" />
+            <outline text="界面操作：左键 +1 秒、右键 -1 秒、Shift+左/右 上下移、Q 删除；底排 45 添加 / 46 清空 / 47 运行·停止 / 49 循环 / 50 帮助 / 53 关闭" />
+            <outline text="序列存 bots.yml（sequence / sequence-loop），重启保留；序列最多 18 步、单步 1~6000 tick" />
+          </outline>
+          <outline text="/sfp player sequence 名字 add &lt;类型&gt; [秒] [参数]">
+            <outline text="控制台 / 命令方式追加步骤；类型见上面的步骤类型，秒数换算成 tick" />
+          </outline>
+          <outline text="/sfp player sequence 名字 clear | list | run | stop | loop">
+            <outline text="清空 / 查看 / 运行 / 停止 / 切换循环；运行时序列优先于持续动作" />
           </outline>
         </outline>
         <outline text="小贴士">

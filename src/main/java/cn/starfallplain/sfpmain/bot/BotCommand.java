@@ -55,6 +55,7 @@ import java.util.Map;
  *   /sfp player look [名字] [x y z] / turn [名字] &lt;度数&gt; 看向坐标或缺省看向你 / 原地转向
  *   /sfp player ride [名字]                   骑上面前的实体（再执行一次下车）
  *   /sfp player sleep / wakeup [名字]         睡觉 / 起床
+ *   /sfp player sequence [名字]               打开动作序列编辑器（可视化编排步骤，2.16.8）
  *   /sfp player stop [名字]                   停止全部持续动作
  *   /sfp player help                          显示完整用法（不带子命令同效）
  * </pre>
@@ -66,7 +67,7 @@ public class BotCommand implements BasicCommand {
             "invsee", "skin", "respawn", "tp", "tphere", "tps", "expme", "cmd",
             "drop", "dropstack", "dropinv", "swap", "hold", "set", "config",
             "attack", "mine", "use", "move", "jump", "sneak", "sprint",
-            "look", "turn", "ride", "sleep", "wakeup", "stop");
+            "look", "turn", "ride", "sleep", "wakeup", "stop", "sequence", "seq");
     private static final List<String> CONFIG_SUBCOMMANDS = List.of("list", "set", "clear");
     private static final List<String> SETTING_KEYS = List.of(
             "collidable", "invulnerable", "wolverine", "look_at_entity",
@@ -176,6 +177,7 @@ public class BotCommand implements BasicCommand {
                     bot -> act(sender, manager, bot, p -> manager.actions().wakeup(p),
                             "bot.wakeup", "<green>假人「{name}」已起床。</green>"));
             case "stop" -> withBot(sender, manager, args, 1, bot -> manager.stopActions(sender, bot));
+            case "sequence", "seq" -> sequence(sender, manager, args);
             default -> unknownSubcommand(sender, args[0]);
         }
     }
@@ -577,6 +579,126 @@ public class BotCommand implements BasicCommand {
             send(sender, messageKey, fallback, Map.of("name", bot.name));
         } else {
             send(sender, "bot.action-failed", "<red>动作执行失败，请查看服务器日志。</red>", Map.of());
+        }
+    }
+
+    /**
+     * 动作序列（2.16.8）：
+     * <ul>
+     *   <li>{@code /sfp player sequence [名字]} —— 玩家打开可视化编辑器；</li>
+     *   <li>{@code /sfp player sequence [名字] run|stop|loop} —— 控制台 / 脚本用的快捷控制。</li>
+     * </ul>
+     */
+    private void sequence(CommandSender sender, BotManager manager, String[] args) {
+        Bot bot = resolveBot(sender, manager, args, 1);
+        if (bot == null) return;
+        int index = restIndex(args, 1);
+        String action = index < args.length ? args[index].toLowerCase() : "";
+        switch (action) {
+            case "" -> {
+                if (!(sender instanceof org.bukkit.entity.Player player)) {
+                    send(sender, "bot.sequence-player-only",
+                            "<red>动作序列界面只能在游戏里打开（控制台可用 add / clear / list / run / stop / loop）。</red>",
+                            Map.of());
+                    return;
+                }
+                manager.sequences().open(player, bot);
+            }
+            case "add" -> sequenceAdd(sender, manager, bot, args, index + 1);
+            case "clear" -> {
+                bot.sequence.clear();
+                manager.saveData();
+                send(sender, "bot.sequence-cleared", "<green>已清空动作序列。</green>", Map.of());
+            }
+            case "list" -> sequenceList(sender, bot);
+            case "run" -> {
+                if (manager.actions().startSequence(bot)) {
+                    send(sender, "bot.sequence-running", "<green>开始运行动作序列。</green>", Map.of());
+                } else {
+                    send(sender, "bot.sequence-run-empty",
+                            "<yellow>序列里还没有步骤，先添加几步再运行。</yellow>", Map.of());
+                }
+            }
+            case "stop" -> {
+                manager.actions().stopSequence(bot.uuid);
+                send(sender, "bot.sequence-stopped", "<yellow>已停止动作序列。</yellow>", Map.of());
+            }
+            case "loop" -> {
+                boolean on = manager.actions().toggleSequenceLoop(bot);
+                manager.saveData();
+                send(sender, on ? "bot.sequence-loop-on-msg" : "bot.sequence-loop-off-msg",
+                        on ? "<green>跑完循环：开。</green>" : "<yellow>跑完循环：关。</yellow>", Map.of());
+            }
+            default -> send(sender, "bot.sequence-usage",
+                    "<red>用法：/sfp player sequence [名字] [add 类型 [秒] [参数] | clear | list | run | stop | loop]</red>",
+                    Map.of());
+        }
+    }
+
+    /** 控制台 / 脚本追加一步：{@code add <类型> [秒] [参数]} */
+    private void sequenceAdd(CommandSender sender, BotManager manager, Bot bot, String[] args, int from) {
+        if (args.length <= from) {
+            send(sender, "bot.sequence-add-usage",
+                    "<red>用法：/sfp player sequence [名字] add <类型> [秒] [参数]</red>", Map.of());
+            return;
+        }
+        BotStep type = BotStep.byKey(args[from]);
+        if (type == null) {
+            send(sender, "bot.sequence-unknown-type",
+                    "<red>未知步骤类型：</red><white>{type}</white><gray>（可用：attack/mine/use/move/sneak/sprint/jump/swap/hold/turn/wait）</gray>",
+                    Map.of("type", args[from]));
+            return;
+        }
+        int ticks = type.defaultTicks();
+        if (args.length > from + 1) {
+            try {
+                ticks = Math.round(Float.parseFloat(args[from + 1]) * 20);
+            } catch (NumberFormatException e) {
+                send(sender, "bot.sequence-add-usage",
+                        "<red>用法：/sfp player sequence [名字] add <类型> [秒] [参数]</red>", Map.of());
+                return;
+            }
+        }
+        int param = type.defaultParam();
+        if (args.length > from + 2) {
+            try {
+                param = Integer.parseInt(args[from + 2]);
+            } catch (NumberFormatException e) {
+                send(sender, "bot.sequence-add-usage",
+                        "<red>用法：/sfp player sequence [名字] add <类型> [秒] [参数]</red>", Map.of());
+                return;
+            }
+        }
+        if (bot.sequence.size() >= BotSequenceManager.STEP_SLOTS) {
+            send(sender, "bot.sequence-full", "<red>序列最多 18 步，先删掉一些再加。</red>", Map.of());
+            return;
+        }
+        BotSequenceStep step = new BotSequenceStep(type, ticks, param);
+        bot.sequence.add(step);
+        manager.saveData();
+        send(sender, "bot.sequence-added", "<green>已添加步骤：{type}（{seconds} 秒）</green>", Map.of(
+                "type", Messages.apply(plugin.getConfigManager().messages()
+                        .raw("bot.sequence-step-" + type.key(), type.key()), Map.of()),
+                "seconds", String.valueOf(Math.round(step.ticks() / 2.0) / 10.0)));
+    }
+
+    /** 控制台列出当前序列 */
+    private void sequenceList(CommandSender sender, Bot bot) {
+        if (bot.sequence.isEmpty()) {
+            send(sender, "bot.sequence-empty", "<gray>还没有步骤，点下面的「添加步骤」开始编排。</gray>", Map.of());
+            return;
+        }
+        send(sender, "bot.sequence-list-header", "<aqua>动作序列（{count} 步）：</aqua>",
+                Map.of("count", String.valueOf(bot.sequence.size())));
+        for (int i = 0; i < bot.sequence.size(); i++) {
+            BotSequenceStep step = bot.sequence.get(i);
+            send(sender, "bot.sequence-list-entry",
+                    "<dark_gray>  {index}. </dark_gray><white>{type}</white><gray> {seconds} 秒</gray>",
+                    Map.of(
+                            "index", String.valueOf(i + 1),
+                            "type", Messages.apply(plugin.getConfigManager().messages()
+                                    .raw("bot.sequence-step-" + step.type().key(), step.type().key()), Map.of()),
+                            "seconds", String.valueOf(Math.round(step.ticks() / 2.0) / 10.0)));
         }
     }
 

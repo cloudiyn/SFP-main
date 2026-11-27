@@ -115,6 +115,32 @@ final class NmsBotFactory {
         return found;
     }
 
+    /**
+     * 找**声明**方法（含 private / protected，沿继承链往上找）。
+     * <p>
+     * {@link Class#getMethod} 只能拿到 public 方法，而原版几个要用的入口是 protected：
+     * {@code LivingEntity#updateUsingItem(ItemStack)} / {@code LivingEntity#updatingUsingItem()}，
+     * 假人不 tick，喝药水只能自己调它们推进使用进度（2.16.8）。
+     */
+    private static Method declaredMethod(Class<?> owner, String name, Class<?>... params) {
+        if (owner == null) return null;
+        String key = owner.getName() + "#decl:" + name + Arrays.toString(params);
+        Method cached = METHODS.get(key);
+        if (cached != null) return cached == MISSING ? null : cached;
+        Method found = null;
+        for (Class<?> c = owner; c != null && c != Object.class; c = c.getSuperclass()) {
+            try {
+                found = c.getDeclaredMethod(name, params);
+                found.setAccessible(true);
+                break;
+            } catch (Throwable ignored) {
+                // 继续往父类找
+            }
+        }
+        METHODS.put(key, found == null ? MISSING : found);
+        return found;
+    }
+
     private static Field field(Class<?> owner, String name) {
         if (owner == null) return null;
         String key = owner.getName() + "#field:" + name;
@@ -805,6 +831,105 @@ final class NmsBotFactory {
     private static boolean consumesAction(Object result) throws ReflectiveOperationException {
         return result != null && Boolean.TRUE.equals(clazz("net.minecraft.world.InteractionResult")
                 .getMethod("consumesAction").invoke(result));
+    }
+
+    // ==================== 「使用中」进度（喝药水 / 吃东西 / 拉弓） ====================
+
+    /**
+     * 假人是否正在「使用中」（例：按住右键喝了半瓶药水）。
+     * <p>
+     * 读 {@code LivingEntity#isUsingItem()} —— 它看的是实体数据里的使用标志位，
+     * 由 {@code startUsingItem} 置位，与原版玩家一致。
+     */
+    static boolean isUsingItem(JavaPlugin plugin, Player bot) {
+        Object nmsPlayer = nms(plugin, bot);
+        if (nmsPlayer == null) return false;
+        try {
+            Method isUsingItem = method(nmsPlayer.getClass(), "isUsingItem");
+            if (isUsingItem == null) {
+                warnOnce(plugin, "isUsingItem", "isUsingItem 不存在");
+                return false;
+            }
+            return Boolean.TRUE.equals(isUsingItem.invoke(nmsPlayer));
+        } catch (Throwable t) {
+            warnOnce(plugin, "isUsingItem", t);
+            return false;
+        }
+    }
+
+    /**
+     * 自己推进「使用中」的进度：等价原版玩家每 tick 的 {@code LivingEntity#updatingUsingItem}。
+     * <p>
+     * 假人是真 {@code ServerPlayer}，但**没有客户端驱动、服务端也不会 tick 玩家实体**
+     * （见 {@code BotActions} 类注释），所以调了 {@code useItem} 起动喝药水之后，
+     * {@code useItemRemaining} 永远停在 32 tick → 药水永远喝不完、不给效果。
+     * 这里按动作间隔补上那几 tick，喝完时原版 {@code completeUsingItem} 会正常走
+     * {@code PlayerItemConsumeEvent} → {@code finishUsingItem}：消耗物品、给效果
+     * （不祥之瓶给 120 秒 Bad Omen，用来激活试炼刷怪笼）。
+     * <p>
+     * {@code updatingUsingItem()} 自己会校验「手里还是同一件物品」，不同则 stop，
+     * 所以这里直接调它，不重复实现那段判断。
+     *
+     * @param ticks 本次要补的 tick 数（通常等于动作任务的间隔）
+     * @return 调用是否成功（中途喝完 / 被打断也算成功）
+     */
+    static boolean tickUsingItem(JavaPlugin plugin, Player bot, int ticks) {
+        Object nmsPlayer = nms(plugin, bot);
+        if (nmsPlayer == null || ticks <= 0) return false;
+        Method updating = declaredMethod(nmsPlayer.getClass(), "updatingUsingItem");
+        if (updating == null) {
+            warnOnce(plugin, "tickUsingItem", "updatingUsingItem 不存在");
+            return false;
+        }
+        try {
+            for (int i = 0; i < ticks; i++) {
+                if (!isUsingItem(plugin, bot)) return true;
+                updating.invoke(nmsPlayer);
+            }
+            return true;
+        } catch (Throwable t) {
+            warnOnce(plugin, "tickUsingItem", t);
+            return false;
+        }
+    }
+
+    /**
+     * 松开右键：弓 / 三叉戟 / 食物之外的「松手才生效」物品靠这个结算
+     * （{@code LivingEntity#releaseUsingItem}：先 {@code releaseUsing} 再 {@code stopUsingItem}）。
+     */
+    static boolean releaseUsingItem(JavaPlugin plugin, Player bot) {
+        Object nmsPlayer = nms(plugin, bot);
+        if (nmsPlayer == null) return false;
+        try {
+            Method release = method(nmsPlayer.getClass(), "releaseUsingItem");
+            if (release == null) {
+                warnOnce(plugin, "releaseUsingItem", "releaseUsingItem 不存在");
+                return false;
+            }
+            release.invoke(nmsPlayer);
+            return true;
+        } catch (Throwable t) {
+            warnOnce(plugin, "releaseUsingItem", t);
+            return false;
+        }
+    }
+
+    /** 直接取消使用（不结算，用于假人下线 / 被移除时收尾） */
+    static boolean stopUsingItem(JavaPlugin plugin, Player bot) {
+        Object nmsPlayer = nms(plugin, bot);
+        if (nmsPlayer == null) return false;
+        try {
+            Method stop = method(nmsPlayer.getClass(), "stopUsingItem");
+            if (stop == null) {
+                warnOnce(plugin, "stopUsingItem", "stopUsingItem 不存在");
+                return false;
+            }
+            stop.invoke(nmsPlayer);
+            return true;
+        } catch (Throwable t) {
+            warnOnce(plugin, "stopUsingItem", t);
+            return false;
+        }
     }
 
     /** 原版视线命中结果：命中的方块 / 进入面 / 命中点 */

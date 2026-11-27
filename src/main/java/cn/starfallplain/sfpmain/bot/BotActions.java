@@ -93,6 +93,15 @@ public final class BotActions {
      */
     private final Map<UUID, Long> attackReadyAt = new HashMap<>();
     private final int attackCooldownCycles;
+    /** 正在跑的动作序列状态（主线程，2.16.8 可视化序列） */
+    private final Map<UUID, SequenceRun> sequences = new HashMap<>();
+
+    /** 序列运行状态：当前第几步、这一步还剩多少 tick、这一步的「开始动作」是否已执行 */
+    private static final class SequenceRun {
+        int index;
+        int remaining;
+        boolean started;
+    }
 
     public BotActions(SfpMain plugin, BotManager manager, BotConfig config) {
         this.plugin = plugin;
@@ -126,6 +135,7 @@ public final class BotActions {
         fishing.clear();
         handTemplates.clear();
         attackReadyAt.clear();
+        sequences.clear();
     }
 
     // ==================== 周期任务 ====================
@@ -155,6 +165,9 @@ public final class BotActions {
                 pickupItems(p);
             }
 
+            // ---- 动作序列（2.16.8）：序列运行期间优先，跑完/停止后回到持续动作 ----
+            if (sequenceTick(p, bot)) continue;
+
             // ---- 持续动作 ----
             if (bot.actions.isEmpty()) continue;
             if (bot.actions.contains(BotAction.ATTACK)) attackTick(p, bot);
@@ -163,14 +176,167 @@ public final class BotActions {
         }
     }
 
-    /** 移动：每 tick 给所有开着 MOVE 的假人推进一小步 */
+    /** 移动：每 tick 给所有开着 MOVE 的假人（或序列当前步是 MOVE 的假人）推进一小步 */
     private void moveStep() {
         for (BotManager.Bot bot : manager.all()) {
-            if (!bot.actions.contains(BotAction.MOVE)) continue;
+            if (!bot.actions.contains(BotAction.MOVE) && !sequenceStepIs(bot, BotStep.MOVE)) continue;
             Player p = manager.online(bot);
             if (p == null || p.isDead()) continue;
             step(p);
         }
+    }
+
+    // ==================== 动作序列（2.16.8） ====================
+
+    /** 序列是否在跑 */
+    public boolean isSequenceRunning(UUID botId) {
+        return botId != null && sequences.containsKey(botId);
+    }
+
+    /** 从第一步开始跑序列；没有步骤 / 假人不在线返回 false */
+    public boolean startSequence(BotManager.Bot bot) {
+        if (bot == null || bot.sequence.isEmpty()) return false;
+        Player p = manager.online(bot);
+        if (p == null || p.isDead()) return false;
+        SequenceRun run = new SequenceRun();
+        run.index = 0;
+        run.remaining = Math.max(1, bot.sequence.get(0).ticks());
+        sequences.put(bot.uuid, run);
+        beginStep(p, bot, bot.sequence.get(0), run);
+        run.started = true;
+        return true;
+    }
+
+    /** 停掉序列（顺带松开潜行/疾跑、取消使用中的物品） */
+    public void stopSequence(UUID botId) {
+        if (botId == null) return;
+        SequenceRun run = sequences.remove(botId);
+        if (run == null) return;
+        BotManager.Bot bot = manager.byUuid(botId);
+        Player p = bot == null ? null : manager.online(bot);
+        if (p == null) return;
+        if (bot != null && run.index >= 0 && run.index < bot.sequence.size()) {
+            BotStep type = bot.sequence.get(run.index).type();
+            if (type == BotStep.SNEAK) sneak(p, false);
+            if (type == BotStep.SPRINT) sprint(p, false);
+        }
+        NmsBotFactory.stopUsingItem(plugin, p);
+    }
+
+    /** 切换「跑完循环」（界面里点一下，直接改记录上的开关） */
+    public boolean toggleSequenceLoop(BotManager.Bot bot) {
+        if (bot == null) return false;
+        bot.sequenceLoop = !bot.sequenceLoop;
+        return bot.sequenceLoop;
+    }
+
+    /** 当前序列步是不是指定类型（1 tick 的移动任务要认序列里的 MOVE 步） */
+    private boolean sequenceStepIs(BotManager.Bot bot, BotStep type) {
+        if (bot == null || type == null) return false;
+        SequenceRun run = sequences.get(bot.uuid);
+        if (run == null || run.index < 0 || run.index >= bot.sequence.size()) return false;
+        return bot.sequence.get(run.index).type() == type;
+    }
+
+    /** 每个动作周期推进一次序列；返回 true 表示本周期由序列接管 */
+    private boolean sequenceTick(Player p, BotManager.Bot bot) {
+        SequenceRun run = sequences.get(bot.uuid);
+        if (run == null) return false;
+        if (bot.sequence.isEmpty()) {
+            stopSequence(bot.uuid);
+            return false;
+        }
+        if (run.index < 0 || run.index >= bot.sequence.size()) {
+            // 序列在编辑器里被改短了：重新对齐，对不上就收尾
+            run.index = Math.max(0, Math.min(run.index, bot.sequence.size() - 1));
+            run.started = false;
+            run.remaining = bot.sequence.get(run.index).ticks();
+        }
+        BotSequenceStep step = bot.sequence.get(run.index);
+        if (!run.started) {
+            beginStep(p, bot, step, run);
+            run.started = true;
+        }
+        executeStep(p, bot, step);
+        run.remaining -= interval;
+        if (run.remaining <= 0) {
+            if (!advance(p, bot, run)) return false;
+            if (!bot.sequence.isEmpty()) {
+                beginStep(p, bot, bot.sequence.get(run.index), run);
+                run.started = true;
+            }
+        }
+        return true;
+    }
+
+    /** 进入一步：瞬时动作立刻做一次；潜行/疾跑这类状态动作置位 */
+    private void beginStep(Player p, BotManager.Bot bot, BotSequenceStep step, SequenceRun run) {
+        run.remaining = Math.max(1, step.ticks());
+        switch (step.type()) {
+            case JUMP -> jump(p);
+            case SWAP -> swapHands(p);
+            case HOLD -> p.getInventory().setHeldItemSlot(Math.max(0, Math.min(8, step.param() - 1)));
+            case TURN -> turn(p, step.param());
+            case SNEAK -> sneak(p, true);
+            case SPRINT -> sprint(p, true);
+            default -> {
+                // 连续动作 / 等待：周期里执行
+            }
+        }
+    }
+
+    /** 每一步每个动作周期执行的动作（连续型） */
+    private void executeStep(Player p, BotManager.Bot bot, BotSequenceStep step) {
+        switch (step.type()) {
+            case ATTACK -> attackTick(p, bot);
+            case MINE -> mineTick(p);
+            case USE -> useTick(p);
+            default -> {
+                // MOVE 由 1 tick 的 moveStep 推进；SNEAK/SPRINT 已在 beginStep 置位；
+                // JUMP/SWAP/HOLD/TURN/WAIT 是一次性的
+            }
+        }
+    }
+
+    /** 结束当前步 → 进入下一步；返回 false 表示整个序列已结束（或被停掉） */
+    private boolean advance(Player p, BotManager.Bot bot, SequenceRun run) {
+        endStep(p, bot, run);
+        int next = run.index + 1;
+        if (next < bot.sequence.size()) {
+            run.index = next;
+            run.remaining = Math.max(1, bot.sequence.get(next).ticks());
+            run.started = false;
+            return true;
+        }
+        if (bot.sequenceLoop) {
+            run.index = 0;
+            run.remaining = Math.max(1, bot.sequence.get(0).ticks());
+            run.started = false;
+            return true;
+        }
+        stopSequence(bot.uuid);
+        return false;
+    }
+
+    /** 离开一步时的收尾：潜行/疾跑复位、取消喝到一半的药水 */
+    private void endStep(Player p, BotManager.Bot bot, SequenceRun run) {
+        if (run.index < 0 || run.index >= bot.sequence.size()) return;
+        switch (bot.sequence.get(run.index).type()) {
+            case SNEAK -> sneak(p, false);
+            case SPRINT -> sprint(p, false);
+            case USE -> NmsBotFactory.stopUsingItem(plugin, p);
+            default -> {
+            }
+        }
+    }
+
+    /** 交换主副手（等价 F 键；直接改 Bukkit 背包即可，假人没有客户端要同步） */
+    private void swapHands(Player p) {
+        PlayerInventory inv = p.getInventory();
+        ItemStack main = inv.getItemInMainHand();
+        ItemStack off = inv.getItemInOffHand();
+        inv.setItemInMainHand(off);
+        inv.setItemInOffHand(main);
     }
 
     /** 持续攻击：自动锁定附近实体，look_at_entity 开启时先转身 */
@@ -320,6 +486,14 @@ public final class BotActions {
 
     /** 持续使用：视线命中方块 → 放置/交互；否则 → 使用手持物品 */
     private void useTick(Player bot) {
+        // 已经在「使用中」（喝药水 / 吃东西 / 拉弓）：假人没有客户端也没有实体 tick，
+        // useItemRemaining 不会自己递减，所以这里按动作间隔把进度补上；
+        // 补满后原版 completeUsingItem 会正常结算（消耗物品、给效果）。2.16.8
+        if (NmsBotFactory.isUsingItem(plugin, bot)) {
+            NmsBotFactory.tickUsingItem(plugin, bot, interval);
+            replenishAfterUse(bot);
+            return;
+        }
         rememberHands(bot);
         // 命中判定走原版 Entity#pick（真正的进入面），别用 lookingAt 的「按相邻采样点猜面」
         NmsBotFactory.Pick hit = NmsBotFactory.pickBlock(plugin, bot, USE_REACH);
@@ -634,13 +808,18 @@ public final class BotActions {
         if (action == null || action == BotAction.MINE) {
             stopMining(bot);
         }
+        // use 关闭时，把喝到一半的东西松开（否则会卡在「使用中」状态）
+        if (action == BotAction.USE && !on) {
+            NmsBotFactory.releaseUsingItem(plugin, bot);
+        }
         // MOVE 由独立的 1 tick 任务驱动，开关动作不需要额外处理
     }
 
-    /** 假人被移除：清掉它的挖掘 / 钓鱼状态 */
+    /** 假人被移除：清掉它的挖掘 / 钓鱼 / 序列状态 */
     public void onBotRemoved(UUID botUuid) {
         mining.remove(botUuid);
         fishing.remove(botUuid);
+        sequences.remove(botUuid);
     }
 
     private void stopMining(Player bot) {
