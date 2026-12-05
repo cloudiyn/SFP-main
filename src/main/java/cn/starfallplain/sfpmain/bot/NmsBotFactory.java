@@ -15,6 +15,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -343,7 +344,81 @@ final class NmsBotFactory {
         if (bot == null) {
             throw new IllegalStateException("假人已加入服务端但取不到 Bukkit 玩家对象（uuid=" + uuid + "）");
         }
+        // 2.16.9：创建完成后立刻把它从「在线玩家列表」里摘掉
+        hideFromPlayerList(plugin, bot);
         return bot;
+    }
+
+    // ==================== 在线玩家列表（2.16.9） ====================
+
+    private static final String PACKET_PLAYER_INFO_UPDATE =
+            "net.minecraft.network.protocol.game.ClientboundPlayerInfoUpdatePacket";
+    private static final String NMS_PACKET = "net.minecraft.network.protocol.Packet";
+
+    /**
+     * 把假人从「在线玩家列表」里摘掉，但仍保留玩家实体与按 UUID / 名字查找（2.16.9）。
+     * <p>
+     * 原版 {@code PlayerList#placeNewPlayer} 会把玩家加进 {@code PlayerList.players}，
+     * 这个列表同时决定：{@code /list} 的输出、{@code Bukkit.getOnlinePlayers()}、
+     * 服务器「最大人数」的判断（{@code players.size() >= maxPlayers}）。
+     * 假人既然不是真人，就不该占这些名额，所以创建后把它从这个列表里移除。
+     * <p>
+     * 移除前先对每个在线玩家调用 {@code Player#unlistPlayer(bot)}：它会按 Paper 的
+     * per-viewer 列表状态发 {@code PlayerInfoUpdate(listed=false)}，把假人从 tab 列表里
+     * 隐藏，但客户端的玩家档案（皮肤、名字）仍然保留 —— 实体照常渲染。
+     * <p>
+     * 保留的东西：{@code playersByUUID} / {@code playersByName}（{@code Bukkit.getPlayer}
+     * 仍然可用）、实体本身、{@code ChunkMap} 里按玩家记录的区块票据（区块照常加载）。
+     */
+    static void hideFromPlayerList(JavaPlugin plugin, Player bot) {
+        try {
+            Object nmsPlayer = nms(plugin, bot);
+            if (nmsPlayer == null) return;
+            // 1) 每个在线玩家把假人从 tab 列表里隐藏（listed=false）
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                if (viewer.getUniqueId().equals(bot.getUniqueId())) continue;
+                try {
+                    viewer.unlistPlayer(bot);
+                } catch (Throwable t) {
+                    warnOnce(plugin, "unlistPlayer", t);
+                }
+            }
+            // 2) 从 PlayerList.players 里移除（getPlayers() 返回的就是那个 CopyOnWriteArrayList）
+            Object playerList = playerList(plugin, bot);
+            if (playerList == null) return;
+            Object players = invoke(playerList, method(playerList.getClass(), "getPlayers"));
+            if (players instanceof List<?> list) {
+                list.remove(nmsPlayer);
+            }
+        } catch (Throwable t) {
+            warnOnce(plugin, "hideFromPlayerList", t);
+        }
+    }
+
+    /**
+     * 让一名刚上线的真玩家「知道」假人的存在，但不在 tab 里显示（2.16.9）。
+     * <p>
+     * 假人被移出 {@code PlayerList.players} 后，后续玩家进入时原版的
+     * {@code placeNewPlayer} 不会再给新玩家发假人的玩家信息；没有玩家信息，
+     * 客户端会拿默认皮肤渲染假人实体（甚至看不见）。所以这里手动补一次
+     * {@code createPlayerInitializing}（带皮肤档案）再 {@code unlistPlayer}（列表里隐藏）。
+     */
+    static void sendHiddenPlayerInfo(JavaPlugin plugin, Player viewer, Player bot) {
+        try {
+            Object nmsViewer = nms(plugin, viewer);
+            Object nmsBot = nms(plugin, bot);
+            if (nmsViewer == null || nmsBot == null) return;
+            Class<?> packetClass = clazz(PACKET_PLAYER_INFO_UPDATE);
+            Object packet = packetClass
+                    .getMethod("createPlayerInitializing", Collection.class)
+                    .invoke(null, List.of(nmsBot));
+            Object connection = field(nmsViewer.getClass(), "connection").get(nmsViewer);
+            if (connection == null) return;
+            invoke(connection, method(connection.getClass(), "send", clazz(NMS_PACKET)), packet);
+            viewer.unlistPlayer(bot);
+        } catch (Throwable t) {
+            warnOnce(plugin, "sendHiddenPlayerInfo", t);
+        }
     }
 
     /**
@@ -1033,6 +1108,47 @@ final class NmsBotFactory {
             return consumesAction(result);
         } catch (Throwable t) {
             warnOnce(plugin, "useItemOn", t);
+            return false;
+        }
+    }
+
+    /**
+     * 把某个玩家从宝库的领奖名单里摘掉（2.16.9，{@code vault-bypass-rewarded-list}）。
+     * <p>
+     * 直接改世界里的方块实体（{@code VaultBlockEntity.serverData}），而不是走
+     * {@code Block#getState()}：Paper 的 BlockState 是快照，改快照不 {@code update()}
+     * 不会写回世界（实测 {@code Vault#removeRewardedPlayer} 改完名单还在）。
+     *
+     * @return 是否真的从名单里移除了该玩家
+     */
+    static boolean removeVaultReward(JavaPlugin plugin, Player bot, org.bukkit.block.Block block, java.util.UUID uuid) {
+        if (block == null || uuid == null) return false;
+        try {
+            Object level = bot.getWorld().getClass().getMethod("getHandle").invoke(bot.getWorld());
+            Class<?> posClass = clazz(NMS_BLOCKPOS);
+            Object nmsPos = posClass.getConstructor(int.class, int.class, int.class)
+                    .newInstance(block.getX(), block.getY(), block.getZ());
+            Method getBlockEntity = method(level.getClass(), "getBlockEntity", posClass);
+            if (getBlockEntity == null) {
+                warnOnce(plugin, "getBlockEntity", "getBlockEntity 不存在");
+                return false;
+            }
+            Object blockEntity = getBlockEntity.invoke(level, nmsPos);
+            if (blockEntity == null) return false;
+            Field dataField = field(blockEntity.getClass(), "serverData");
+            if (dataField == null) {
+                warnOnce(plugin, "removeVaultReward", "VaultBlockEntity.serverData 字段不存在");
+                return false;
+            }
+            Object serverData = dataField.get(blockEntity);
+            Method remove = declaredMethod(serverData.getClass(), "removeFromRewardedPlayers", java.util.UUID.class);
+            if (remove == null) {
+                warnOnce(plugin, "removeVaultReward", "removeFromRewardedPlayers 不存在");
+                return false;
+            }
+            return Boolean.TRUE.equals(remove.invoke(serverData, uuid));
+        } catch (Throwable t) {
+            warnOnce(plugin, "removeVaultReward", t);
             return false;
         }
     }

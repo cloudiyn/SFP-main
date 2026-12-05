@@ -46,6 +46,15 @@ public final class BotConfig extends AbstractConfig {
     private int replenishIntervalTicks;
     /** 自动钓鱼：抛竿后等待咬钩的最长时间（秒），超时收竿重抛 */
     private int autofishTimeoutSeconds;
+    /**
+     * 是否关闭宝库的「领奖名单」机制（{@code vault-bypass-rewarded-list}）。
+     * <p>
+     * 原版宝库会把开过箱的玩家记进 {@code server_data.rewarded_players}（上限 128 个，
+     * 超出后按加入顺序挤掉最早的），名单里的玩家再用钥匙只会听到失败音。打开这个开关后，
+     * 假人用钥匙开宝库前后都会把自己从名单里摘掉，于是可以**无限次重复开启**，
+     * 也不再占用那 128 个名额（2.16.9）。
+     */
+    private boolean vaultBypassRewardedList;
 
     /**
      * 新建假人的默认设置（键为 BotSettings，值缺失时用 BotSettings.DEFAULTS）。
@@ -73,6 +82,7 @@ public final class BotConfig extends AbstractConfig {
         wolverineIntervalTicks = Math.max(5, Math.min(1200, getInt("wolverine-interval-ticks", 20)));
         replenishIntervalTicks = Math.max(5, Math.min(1200, getInt("replenish-interval-ticks", 20)));
         autofishTimeoutSeconds = Math.max(3, Math.min(600, getInt("autofish-timeout-seconds", 30)));
+        vaultBypassRewardedList = getBoolean("vault-bypass-rewarded-list", false);
 
         // 非空但全写错的白名单也保持限制，不能意外退回全部拾取。
         pickupWhitelist = EnumSet.noneOf(Material.class);
@@ -145,6 +155,12 @@ public final class BotConfig extends AbstractConfig {
 
     /** 自动钓鱼超时（秒） */
     public int getAutofishTimeoutSeconds() { return autofishTimeoutSeconds; }
+
+    /**
+     * 是否关闭宝库的领奖名单机制（{@code true} = 假人可以无限次开同一个宝库，
+     * 不会因为 {@code rewarded_players} 名单而被拒绝，也不占用 128 个名额）。
+     */
+    public boolean isVaultBypassRewardedList() { return vaultBypassRewardedList; }
 
     /** 新建假人的默认设置（只读拷贝，防止调用方改坏缓存） */
     public Map<BotSettings, Boolean> getDefaults() {

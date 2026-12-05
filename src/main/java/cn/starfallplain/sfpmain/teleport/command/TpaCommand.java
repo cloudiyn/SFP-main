@@ -1,6 +1,7 @@
 package cn.starfallplain.sfpmain.teleport.command;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.teleport.TpaManager;
 import io.papermc.paper.command.brigadier.BasicCommand;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
@@ -107,10 +108,19 @@ public class TpaCommand implements BasicCommand {
         return result;
     }
 
-    /** 在线玩家名；excludeSelf 为 true 时排除自己 */
-    private static List<String> onlineNames(Player self, boolean excludeSelf) {
+    /**
+     * 在线玩家名；excludeSelf 为 true 时排除自己。
+     * <p>
+     * 2.16.9 起假人不占用 {@code Bukkit.getOnlinePlayers()}，但假人仍应是可选的传送目标，
+     * 所以这里走 {@link BotManager#onlinePlayersIncludingBots()}。
+     */
+    private List<String> onlineNames(Player self, boolean excludeSelf) {
+        BotManager bots = plugin.getBotManager();
+        List<Player> source = bots != null
+                ? bots.onlinePlayersIncludingBots()
+                : new ArrayList<>(Bukkit.getOnlinePlayers());
         List<String> names = new ArrayList<>();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : source) {
             if (excludeSelf && p.getUniqueId().equals(self.getUniqueId())) continue;
             names.add(p.getName());
         }

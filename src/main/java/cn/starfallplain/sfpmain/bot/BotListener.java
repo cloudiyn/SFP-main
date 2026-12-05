@@ -13,6 +13,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 /**
@@ -96,6 +97,25 @@ public class BotListener implements Listener {
         if (event.getPlayer() instanceof Player viewer
                 && event.getInventory().getHolder() instanceof BotInventoryHolder holder) {
             holder.manager().closed(viewer, holder);
+        }
+    }
+
+    /**
+     * 2.16.9：假人已经被移出 {@code PlayerList.players}，新玩家上线时原版不会再给
+     * 这位新玩家发假人的玩家信息（没有信息，客户端会用默认皮肤渲染假人）。
+     * 这里补发一次 {@code createPlayerInitializing}，再把假人从这位玩家的 tab 列表隐藏。
+     */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onJoin(PlayerJoinEvent event) {
+        BotManager manager = plugin.getBotManager();
+        if (manager == null || !manager.getConfig().isEnabled()) return;
+        Player joiner = event.getPlayer();
+        if (manager.isBot(joiner.getUniqueId())) return;
+        for (BotManager.Bot bot : manager.all()) {
+            Player botPlayer = manager.online(bot);
+            if (botPlayer != null) {
+                NmsBotFactory.sendHiddenPlayerInfo(plugin, joiner, botPlayer);
+            }
         }
     }
 

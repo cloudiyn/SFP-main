@@ -1,6 +1,7 @@
 package cn.starfallplain.sfpmain.ui;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.config.Messages;
 import cn.starfallplain.sfpmain.menu.MenuManager;
 import cn.starfallplain.sfpmain.teleport.TpaManager;
@@ -46,8 +47,13 @@ public final class DialogTpaTarget {
             return;
         }
 
+        // 2.16.9：假人不在 Bukkit.getOnlinePlayers() 里，但仍是可传送目标
+        BotManager bots = plugin.getBotManager();
+        List<Player> online = bots != null
+                ? bots.onlinePlayersIncludingBots()
+                : new ArrayList<>(Bukkit.getOnlinePlayers());
         List<Player> targets = new ArrayList<>();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : online) {
             if (!p.getUniqueId().equals(player.getUniqueId())) {
                 targets.add(p);
             }

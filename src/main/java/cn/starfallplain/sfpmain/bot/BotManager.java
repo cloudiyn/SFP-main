@@ -244,6 +244,31 @@ public class BotManager {
         return Bukkit.getPlayer(bot.uuid);
     }
 
+    /**
+     * 在线真玩家 + 在线假人（2.16.9）。
+     * <p>
+     * 假人已经从 {@code PlayerList.players} 里摘掉（不再占用在线玩家列表与最大人数），
+     * 所以 {@code Bukkit.getOnlinePlayers()} 看不到它们；但「可传送目标」「名字补全」
+     * 这类界面仍应把假人列出来（否则 2.16.4/2.16.5 的 tpahere 召唤假人会失去入口）。
+     * 按 UUID 去重，保持真玩家在前、假人随后。
+     */
+    public List<Player> onlinePlayersIncludingBots() {
+        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+        for (Bot bot : all()) {
+            Player online = online(bot);
+            if (online == null) continue;
+            boolean exists = false;
+            for (Player p : players) {
+                if (p.getUniqueId().equals(online.getUniqueId())) {
+                    exists = true;
+                    break;
+                }
+            }
+            if (!exists) players.add(online);
+        }
+        return players;
+    }
+
     /** 该假人是否由指定玩家创建（控制台创建的假人没有创建者，返回 false） */
     public boolean isOwnedBy(UUID botUuid, UUID playerUuid) {
         Bot bot = byUuid(botUuid);

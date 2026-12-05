@@ -497,13 +497,19 @@ public final class BotActions {
         rememberHands(bot);
         // 命中判定走原版 Entity#pick（真正的进入面），别用 lookingAt 的「按相邻采样点猜面」
         NmsBotFactory.Pick hit = NmsBotFactory.pickBlock(plugin, bot, USE_REACH);
-        if (hit != null) activateVault(bot, hit.block());
+        if (hit != null) {
+            releaseVaultReward(bot, hit.block());
+            activateVault(bot, hit.block());
+        }
         boolean consumed = false;
         for (String hand : new String[]{"MAIN_HAND", "OFF_HAND"}) {
             if (hit != null) consumed = NmsBotFactory.useItemOn(plugin, bot, hit.block(), hit.face(), hit.hitPos(), hand);
             if (!consumed) consumed = NmsBotFactory.useItem(plugin, bot, hand);
             if (consumed) break;
         }
+        // 开完立刻把假人从领奖名单里摘掉：否则原版会把「已领奖」的玩家排除出探测，
+        // 假人一个人在场时宝库再也回不到 ACTIVE（2.16.9 的 vault-bypass-rewarded-list）
+        if (consumed && hit != null) releaseVaultReward(bot, hit.block());
         replenishAfterUse(bot);
     }
 
@@ -529,7 +535,7 @@ public final class BotActions {
         if (!(block.getState() instanceof org.bukkit.block.Vault vault)) return;
         ItemStack key = vault.getKeyItem();
         if (key == null || key.getType().isAir()) return;
-        if (vault.hasRewardedPlayer(bot.getUniqueId())) return;
+        if (!config.isVaultBypassRewardedList() && vault.hasRewardedPlayer(bot.getUniqueId())) return;
         PlayerInventory inv = bot.getInventory();
         ItemStack main = inv.getItemInMainHand();
         ItemStack off = inv.getItemInOffHand();
@@ -538,6 +544,21 @@ public final class BotActions {
         if (!holdsKey) return;
         data.setVaultState(org.bukkit.block.data.type.Vault.State.ACTIVE);
         block.setBlockData(data, true);
+    }
+
+    /**
+     * 宝库领奖名单旁路（2.16.9，{@code bot.yml} 的 {@code vault-bypass-rewarded-list}）。
+     * <p>
+     * 原版宝库每个方块实体维护一份 {@code server_data.rewarded_players}（上限 128），
+     * 进过名单的玩家再来开只会收到「已领过」的失败音。开启旁路后，假人每次对着宝库
+     * 按下使用键时都把自己从这份名单里摘掉，于是同一个假人可以把同一个宝库反复开下去。
+     * 只影响假人自己的动手过程，不改动其他玩家 / 宝库结构。
+     */
+    private void releaseVaultReward(Player bot, Block block) {
+        if (!config.isVaultBypassRewardedList()) return;
+        if (block.getType() != Material.VAULT) return;
+        // 走 NMS 直接改方块实体：Block#getState() 是快照，改快照不会写回世界
+        NmsBotFactory.removeVaultReward(plugin, bot, block, bot.getUniqueId());
     }
 
     /**

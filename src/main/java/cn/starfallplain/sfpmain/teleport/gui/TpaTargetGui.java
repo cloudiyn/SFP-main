@@ -1,6 +1,7 @@
 package cn.starfallplain.sfpmain.teleport.gui;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.config.Messages;
 import cn.starfallplain.sfpmain.util.SoundUtil;
 import net.kyori.adventure.text.Component;
@@ -41,8 +42,13 @@ public final class TpaTargetGui {
      * @param page 0-based 页码
      */
     public static void open(SfpMain plugin, Player viewer, int page) {
+        // 2.16.9：假人不在 Bukkit.getOnlinePlayers() 里，但仍是可传送目标
+        BotManager bots = plugin.getBotManager();
+        List<Player> online = bots != null
+                ? bots.onlinePlayersIncludingBots()
+                : new ArrayList<>(Bukkit.getOnlinePlayers());
         List<UUID> targets = new ArrayList<>();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (Player p : online) {
             if (!p.getUniqueId().equals(viewer.getUniqueId())) targets.add(p.getUniqueId());
         }
 
