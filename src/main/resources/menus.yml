@@ -45,7 +45,7 @@ format: 2
 enabled: true
 
 # 菜单标题（MiniMessage）
-title: "星落平原 菜单"
+title: "<rainbow><b><i>星落平原 菜单</i></b></rainbow>"
 
 # 弹窗界面的列数（1 ~ 6，DialogEngine 的 columns）
 columns: 3
@@ -64,9 +64,10 @@ border:
   fill: true
   # 按顺序循环填充边框，可放多种颜色玻璃做彩虹边
   materials:
-    - GRAY_STAINED_GLASS_PANE
-    - BLACK_STAINED_GLASS_PANE
-    - LIGHT_GRAY_STAINED_GLASS_PANE
+    - RED_STAINED_GLASS_PANE
+    - ORANGE_STAINED_GLASS_PANE
+    - YELLOW_STAINED_GLASS_PANE
+    - LIME_STAINED_GLASS_PANE
     - GREEN_STAINED_GLASS_PANE
     - CYAN_STAINED_GLASS_PANE
     - LIGHT_BLUE_STAINED_GLASS_PANE

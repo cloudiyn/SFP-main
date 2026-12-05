@@ -499,7 +499,7 @@ public class MenuManager {
         ItemStack item = ItemStack.of(button.getIcon(), 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(Messages.deserialize(UiStyle.action(button.getAction(), button.getName())));
+            meta.displayName(Messages.deserialize(UiStyle.primary(button.getName())));
             if (button.getLore() != null && !button.getLore().isEmpty()) {
                 List<Component> lore = new ArrayList<>();
                 for (String line : button.getLore()) {
