@@ -184,6 +184,6 @@ public final class DialogTpaTarget {
 
     /** 取 messages.yml 里的文案（带占位符），解析为组件 */
     private static Component msg(SfpMain plugin, String key, String fallback, Map<String, String> ph) {
-        return Messages.deserialize(Messages.apply(plugin.getRawMessage(key, fallback), ph));
+        return Messages.deserialize(UiStyle.title(Messages.apply(plugin.getRawMessage(key, fallback), ph)));
     }
 }

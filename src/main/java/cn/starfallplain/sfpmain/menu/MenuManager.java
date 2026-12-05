@@ -12,6 +12,7 @@ import cn.starfallplain.sfpmain.teleport.gui.WarpListGui;
 import cn.starfallplain.sfpmain.trashbin.TrashBinCommand;
 import cn.starfallplain.sfpmain.trashbin.TrashBinManager;
 import cn.starfallplain.sfpmain.ui.DialogMenu;
+import cn.starfallplain.sfpmain.ui.UiStyle;
 import cn.starfallplain.sfpmain.ui.DialogTeleportList;
 import cn.starfallplain.sfpmain.ui.DialogTpaTarget;
 import cn.starfallplain.sfpmain.ui.UiMode;
@@ -49,10 +50,9 @@ public class MenuManager {
     private static String resolveTitle(ConfigManager cm) {
         String title = cm.menu().getTitle();
         if (title == null || title.isBlank()) {
-            title = cm.getPlugin().getConfig().getString("menu-title",
-                    "<rainbow><b><i>星落平原 菜单</i></b></rainbow>");
+            title = cm.getPlugin().getConfig().getString("menu-title", "星落平原 菜单");
         }
-        return title;
+        return UiStyle.title(title);
     }
 
     // ==================== 主菜单 ====================
@@ -499,11 +499,11 @@ public class MenuManager {
         ItemStack item = ItemStack.of(button.getIcon(), 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(Messages.deserialize("<!i>" + button.getName()));
+            meta.displayName(Messages.deserialize(UiStyle.primary(button.getName())));
             if (button.getLore() != null && !button.getLore().isEmpty()) {
                 List<Component> lore = new ArrayList<>();
                 for (String line : button.getLore()) {
-                    lore.add(Messages.deserialize(line));
+                    lore.add(Messages.deserialize(UiStyle.muted(line)));
                 }
                 meta.lore(lore);
             }
