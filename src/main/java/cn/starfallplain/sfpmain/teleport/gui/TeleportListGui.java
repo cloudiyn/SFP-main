@@ -1,7 +1,5 @@
 package cn.starfallplain.sfpmain.teleport.gui;
 
-import cn.starfallplain.sfpmain.ui.UiStyle;
-
 import cn.starfallplain.sfpmain.SfpMain;
 import cn.starfallplain.sfpmain.config.Messages;
 import cn.starfallplain.sfpmain.teleport.TeleportManager;
@@ -72,7 +70,7 @@ public final class TeleportListGui {
         String titleDef = type == TeleportListHolder.ListType.HOME
                 ? "<!i><aqua>我的家</aqua> <gray>- 第 {page}/{pages} 页</gray>"
                 : "<!i><light_purple>传送点</light_purple> <gray>- 第 {page}/{pages} 页</gray>";
-        Component title = Messages.deserialize(UiStyle.title(Messages.apply(plugin.getRawMessage(titleKey, titleDef), ph)));
+        Component title = Messages.deserialize(Messages.apply(plugin.getRawMessage(titleKey, titleDef), ph));
 
         Inventory inv = Bukkit.createInventory(holder, 54, title);
         holder.setInventory(inv);
@@ -130,7 +128,7 @@ public final class TeleportListGui {
         ItemStack item = ItemStack.of(icon, 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            meta.displayName(Messages.deserialize(UiStyle.primary(name)));
+            meta.displayName(Messages.deserialize("<!i><white>" + name + "</white>"));
             List<Component> lore = new ArrayList<>();
             lore.add(Messages.deserialize("<!i><gray>坐标： <white>"
                     + (loc != null ? loc.describe() : "?") + "</white></gray>"));

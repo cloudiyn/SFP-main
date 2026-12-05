@@ -3,7 +3,6 @@ package cn.starfallplain.sfpmain.ui.dialog;
 import cn.starfallplain.sfpmain.SfpMain;
 import cn.starfallplain.sfpmain.config.ConfigManager;
 import cn.starfallplain.sfpmain.config.Messages;
-import cn.starfallplain.sfpmain.ui.UiStyle;
 import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import cn.starfallplain.sfpmain.menu.MenuHolder;
 import cn.starfallplain.sfpmain.menu.MenuManager;
@@ -164,22 +163,18 @@ public final class SfpDialogMenus {
         }
 
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("after", "none");
-        yaml.set("title", UiStyle.title(menus.getTitle()));
-        yaml.set("columns", Math.max(1, Math.min(3, menus.getColumns())));
-        yaml.set("body", List.of(
-                UiStyle.rule(),
-                UiStyle.body(plugin.getRawMessage("dialogui.main-hint", "选择一个功能"))));
+        yaml.set("title", legacy(menus.getTitle()));
+        yaml.set("columns", Math.max(1, Math.min(6, menus.getColumns())));
 
         List<Map<String, Object>> buttons = new ArrayList<>();
         for (MenusConfig.Button button : visible) {
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("label", UiStyle.primary(button.getName()));
+            entry.put("label", legacy(button.getName()));
             String tooltip = tooltipOf(button.getLore());
             if (tooltip != null) {
-                entry.put("tooltip", UiStyle.muted(tooltip));
+                entry.put("tooltip", tooltip);
             }
-            entry.put("width", 155);
+            entry.put("width", 200);
             if (button.getPermission() != null && !button.getPermission().isBlank()) {
                 entry.put("permission", button.getPermission());
             }
@@ -203,21 +198,16 @@ public final class SfpDialogMenus {
         String title = home
                 ? plugin.getRawMessage("home.title", "<!i><aqua>我的家</aqua> <gray>- 第 {page}/{pages} 页</gray>")
                 : plugin.getRawMessage("warp.title", "<!i><light_purple>传送点</light_purple> <gray>- 第 {page}/{pages} 页</gray>");
-        yaml.set("after", "none");
-        yaml.set("title", UiStyle.title(title));
+        yaml.set("title", legacy(title));
         yaml.set("columns", 1);
-        yaml.set("body", List.of(
-                UiStyle.rule(),
-                UiStyle.body(rowify(plugin.getRawMessage(home ? "dialogui.homes-hint" : "dialogui.warps-hint",
-                        home ? "点击名字选择要传送的家" : "点击名字直接传送")))));
 
         List<Map<String, Object>> buttons = new ArrayList<>();
 
         Map<String, Object> each = new LinkedHashMap<>();
         each.put("for-each", home ? LIST_HOMES : LIST_WARPS);
         each.put("per-page", PAGE_SIZE);
-        each.put("label", UiStyle.primary(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
-        each.put("tooltip", UiStyle.muted(rowify(plugin.getRawMessage("dialogui.entry-hover-location", "{location}"))));
+        each.put("label", rowify(plugin.getRawMessage("dialogui.entry-name", "<white>{name}</white>")));
+        each.put("tooltip", rowify(plugin.getRawMessage("dialogui.entry-hover-location", "<gray>{location}</gray>")));
         each.put("width", 320);
         each.put("actions", List.of(actionLine(home ? "home-choice" : "warp-teleport")));
         buttons.add(each);
@@ -232,21 +222,17 @@ public final class SfpDialogMenus {
     /** 玩家传送：选择目标 */
     private YamlConfiguration buildTpa() {
         YamlConfiguration yaml = new YamlConfiguration();
-        yaml.set("after", "none");
-        yaml.set("title", UiStyle.title(plugin.getRawMessage("tpa.gui-title",
-                "选择传送目标 · 第 {page}/{pages} 页")));
+        yaml.set("title", legacy(plugin.getRawMessage("tpa.gui-title",
+                "<!i><aqua>选择传送目标</aqua> <gray>· 第 {page}/{pages} 页</gray>")));
         yaml.set("columns", 1);
-        yaml.set("body", List.of(
-                UiStyle.rule(),
-                UiStyle.body(plugin.getRawMessage("dialogui.tpa-hint", "点击玩家选择传送方向"))));
 
         List<Map<String, Object>> buttons = new ArrayList<>();
 
         Map<String, Object> each = new LinkedHashMap<>();
         each.put("for-each", LIST_PLAYERS);
         each.put("per-page", PLAYER_PAGE_SIZE);
-        each.put("label", UiStyle.primary(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
-        each.put("tooltip", UiStyle.muted(rowify(plugin.getRawMessage("dialogui.tpa-entry-hover", "{world}"))));
+        each.put("label", rowify(plugin.getRawMessage("dialogui.entry-name", "<white>{name}</white>")));
+        each.put("tooltip", rowify(plugin.getRawMessage("dialogui.tpa-entry-hover", "<gray>{world}</gray>")));
         each.put("width", 320);
         each.put("actions", List.of(actionLine("tpa-direction")));
         buttons.add(each);
@@ -262,24 +248,16 @@ public final class SfpDialogMenus {
     private YamlConfiguration buildTpaDirection() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("type", "confirmation");
-        yaml.set("after", "none");
-        yaml.set("title", UiStyle.title(plugin.getRawMessage("dialogui.tpa-direction-title", "玩家传送")));
-        yaml.set("body", List.of(
-                UiStyle.rule(),
-                UiStyle.body(plugin.getRawMessage("dialogui.tpa-direction-body",
-                        "{target} —— 选择传送方向"))));
-        Map<String, Object> confirm = button(plugin.getRawMessage("dialogui.tpa-to", "我传送到他身边"),
-                plugin.getRawMessage("dialogui.tpa-to-hover", "等同 /tpa {name}"),
-                actionLine("tpa-to"));
-        confirm.put("label", UiStyle.primary(plugin.getRawMessage("dialogui.tpa-to", "我传送到他身边")));
-        confirm.put("width", 220);
-        Map<String, Object> cancel = button(plugin.getRawMessage("dialogui.tpa-here", "让他传送到我身边"),
-                plugin.getRawMessage("dialogui.tpa-here-hover", "等同 /tpahere {name}"),
-                actionLine("tpa-here"));
-        cancel.put("label", UiStyle.muted(plugin.getRawMessage("dialogui.tpa-here", "让他传送到我身边")));
-        cancel.put("width", 220);
-        yaml.set("confirm", confirm);
-        yaml.set("cancel", cancel);
+        yaml.set("title", legacy(plugin.getRawMessage("dialogui.tpa-direction-title",
+                "<!i><aqua>玩家传送</aqua>")));
+        yaml.set("body", List.of(legacy(plugin.getRawMessage("dialogui.tpa-direction-body",
+                "<!i><yellow>{target}</yellow> <gray>—— 选择传送方向</gray>"))));
+        yaml.set("confirm", button(plugin.getRawMessage("dialogui.tpa-to", "<!i><green>我传送到他身边</green>"),
+                plugin.getRawMessage("dialogui.tpa-to-hover", "<!i><gray>等同 /tpa {name}</gray>"),
+                actionLine("tpa-to")));
+        yaml.set("cancel", button(plugin.getRawMessage("dialogui.tpa-here", "<!i><aqua>让他传送到我身边</aqua>"),
+                plugin.getRawMessage("dialogui.tpa-here-hover", "<!i><gray>等同 /tpahere {name}</gray>"),
+                actionLine("tpa-here")));
         return yaml;
     }
 
@@ -287,23 +265,16 @@ public final class SfpDialogMenus {
     private YamlConfiguration buildHomeChoice() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("type", "confirmation");
-        yaml.set("after", "none");
-        yaml.set("title", UiStyle.title(plugin.getRawMessage("dialogui.home-action-title", "我的家")));
-        yaml.set("body", List.of(
-                UiStyle.rule(),
-                UiStyle.body(plugin.getRawMessage("dialogui.home-action-body", "{home} —— 选择操作"))));
-        Map<String, Object> confirm = button(plugin.getRawMessage("dialogui.home-teleport", "传送"),
-                plugin.getRawMessage("dialogui.home-teleport-hover", "传送到这个家"),
-                actionLine("home-teleport"));
-        confirm.put("label", UiStyle.primary(plugin.getRawMessage("dialogui.home-teleport", "传送")));
-        confirm.put("width", 200);
-        Map<String, Object> cancel = button(plugin.getRawMessage("dialogui.home-delete", "删除这个家"),
-                plugin.getRawMessage("dialogui.home-delete-hover", "删除这个家"),
-                actionLine("home-delete"));
-        cancel.put("label", UiStyle.danger(plugin.getRawMessage("dialogui.home-delete", "删除这个家")));
-        cancel.put("width", 200);
-        yaml.set("confirm", confirm);
-        yaml.set("cancel", cancel);
+        yaml.set("title", legacy(plugin.getRawMessage("dialogui.home-action-title",
+                "<!i><aqua>我的家</aqua>")));
+        yaml.set("body", List.of(legacy(plugin.getRawMessage("dialogui.home-action-body",
+                "<!i><yellow>{home}</yellow> <gray>—— 选择操作</gray>"))));
+        yaml.set("confirm", button(plugin.getRawMessage("dialogui.home-teleport", "<!i><green>传送</green>"),
+                plugin.getRawMessage("dialogui.home-teleport-hover", "<!i><gray>传送到这个家</gray>"),
+                actionLine("home-teleport")));
+        yaml.set("cancel", button(plugin.getRawMessage("dialogui.home-delete", "<!i><red>删除这个家</red>"),
+                plugin.getRawMessage("dialogui.home-delete-hover", "<!i><gray>删除这个家</gray>"),
+                actionLine("home-delete")));
         return yaml;
     }
 
@@ -459,11 +430,11 @@ public final class SfpDialogMenus {
             default -> plugin.getRawMessage("common.back-to-menu", "<!i><yellow>返回主菜单</yellow>");
         };
         Map<String, Object> entry = new LinkedHashMap<>();
-        entry.put("label", UiStyle.muted(label));
+        entry.put("label", legacy(label));
         if (condition != null) {
             entry.put("if", condition);
         }
-        entry.put("width", 160);
+        entry.put("width", 140);
         entry.put("actions", List.of(action));
         return entry;
     }

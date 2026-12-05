@@ -68,7 +68,7 @@ public final class DialogMenu {
         List<ActionButton> buttons = new ArrayList<>();
         for (MenusConfig.Button button : MenuManager.activeButtons(menus, cm)) {
             String action = MenuManager.resolveAction(button);
-            Component label = Messages.deserialize(UiStyle.primary(button.getName()));
+            Component label = Messages.deserialize(button.getName());
 
             ActionButton.Builder builder = ActionButton.builder(label);
             Component tooltip = buildTooltip(button);
@@ -93,7 +93,7 @@ public final class DialogMenu {
 
         if (buttons.isEmpty()) return null;
 
-        Component title = Messages.deserialize(UiStyle.title(menus.getTitle()));
+        Component title = Messages.deserialize(menus.getTitle());
         return Dialog.create(builder -> builder
                 .empty()
                 .base(DialogBase.builder(title)

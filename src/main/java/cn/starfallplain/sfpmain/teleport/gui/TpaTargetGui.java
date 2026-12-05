@@ -1,7 +1,5 @@
 package cn.starfallplain.sfpmain.teleport.gui;
 
-import cn.starfallplain.sfpmain.ui.UiStyle;
-
 import cn.starfallplain.sfpmain.SfpMain;
 import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.config.Messages;
@@ -75,7 +73,7 @@ public final class TpaTargetGui {
 
         String titleRaw = plugin.getRawMessage("tpa.gui-title",
                 "<!i><aqua>选择传送目标</aqua> <gray>- 第 {page}/{pages} 页</gray>");
-        Component title = Messages.deserialize(UiStyle.title(Messages.apply(titleRaw, ph)));
+        Component title = Messages.deserialize(Messages.apply(titleRaw, ph));
 
         Inventory inv = Bukkit.createInventory(holder, 54, title);
         holder.setInventory(inv);
@@ -126,7 +124,7 @@ public final class TpaTargetGui {
         ItemStack item = ItemStack.of(Material.PLAYER_HEAD, 1);
         if (item.getItemMeta() instanceof SkullMeta meta) {
             meta.setOwningPlayer(target);
-            meta.displayName(Messages.deserialize(UiStyle.primary(target.getName())));
+            meta.displayName(Messages.deserialize("<!i><white>" + target.getName() + "</white>"));
 
             List<String> rawLore = plugin.getRawMessageList("tpa.gui-entry-lore", List.of(
                     "<!i><gray>所在世界： <white>{world}</white></gray>",
