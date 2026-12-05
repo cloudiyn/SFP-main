@@ -53,6 +53,8 @@ public final class BotConfig extends AbstractConfig {
      * 超出后按加入顺序挤掉最早的），名单里的玩家再用钥匙只会听到失败音。打开这个开关后，
      * 假人用钥匙开宝库前后都会把自己从名单里摘掉，于是可以**无限次重复开启**，
      * 也不再占用那 128 个名额（2.16.9）。
+     * <p>
+     * 2.16.10 起**默认开启**（老配置里已写成 {@code false} 的需要手动改，或删掉该键让默认值补回来）。
      */
     private boolean vaultBypassRewardedList;
 
@@ -82,7 +84,7 @@ public final class BotConfig extends AbstractConfig {
         wolverineIntervalTicks = Math.max(5, Math.min(1200, getInt("wolverine-interval-ticks", 20)));
         replenishIntervalTicks = Math.max(5, Math.min(1200, getInt("replenish-interval-ticks", 20)));
         autofishTimeoutSeconds = Math.max(3, Math.min(600, getInt("autofish-timeout-seconds", 30)));
-        vaultBypassRewardedList = getBoolean("vault-bypass-rewarded-list", false);
+        vaultBypassRewardedList = getBoolean("vault-bypass-rewarded-list", true);
 
         // 非空但全写错的白名单也保持限制，不能意外退回全部拾取。
         pickupWhitelist = EnumSet.noneOf(Material.class);
