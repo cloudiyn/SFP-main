@@ -174,7 +174,8 @@ public final class SfpDialogMenus {
         List<Map<String, Object>> buttons = new ArrayList<>();
         for (MenusConfig.Button button : visible) {
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("label", UiStyle.primary(button.getName()));
+            // 按钮按功能分色：传送浅蓝、工具紫、其余绿（同乐器界面的按钮区分）
+            entry.put("label", UiStyle.action(button.getAction(), button.getName()));
             String tooltip = tooltipOf(button.getLore());
             if (tooltip != null) {
                 entry.put("tooltip", UiStyle.muted(tooltip));
@@ -216,7 +217,7 @@ public final class SfpDialogMenus {
         Map<String, Object> each = new LinkedHashMap<>();
         each.put("for-each", home ? LIST_HOMES : LIST_WARPS);
         each.put("per-page", PAGE_SIZE);
-        each.put("label", UiStyle.primary(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
+        each.put("label", UiStyle.info(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
         each.put("tooltip", UiStyle.muted(rowify(plugin.getRawMessage("dialogui.entry-hover-location", "{location}"))));
         each.put("width", 320);
         each.put("actions", List.of(actionLine(home ? "home-choice" : "warp-teleport")));
@@ -245,7 +246,7 @@ public final class SfpDialogMenus {
         Map<String, Object> each = new LinkedHashMap<>();
         each.put("for-each", LIST_PLAYERS);
         each.put("per-page", PLAYER_PAGE_SIZE);
-        each.put("label", UiStyle.primary(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
+        each.put("label", UiStyle.info(rowify(plugin.getRawMessage("dialogui.entry-name", "{name}"))));
         each.put("tooltip", UiStyle.muted(rowify(plugin.getRawMessage("dialogui.tpa-entry-hover", "{world}"))));
         each.put("width", 320);
         each.put("actions", List.of(actionLine("tpa-direction")));
