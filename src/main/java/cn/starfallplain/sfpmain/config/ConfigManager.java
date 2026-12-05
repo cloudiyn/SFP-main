@@ -4,7 +4,7 @@ import cn.starfallplain.sfpmain.config.module.BotConfig;
 import cn.starfallplain.sfpmain.config.module.ChainConfig;
 import cn.starfallplain.sfpmain.config.module.DisplayConfig;
 import cn.starfallplain.sfpmain.config.module.CleanConfig;
-import cn.starfallplain.sfpmain.config.module.MenuConfig;
+import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import cn.starfallplain.sfpmain.config.module.PunishConfig;
 import cn.starfallplain.sfpmain.config.module.TeleportConfig;
 import cn.starfallplain.sfpmain.config.module.TrashBinConfig;
@@ -19,7 +19,7 @@ import java.util.List;
  * 文件按功能包拆分，一个包一份配置：
  * <pre>
  *   config.yml       总开关与全局项
- *   menu.yml         菜单（menu 包）
+ *   menus.yml        菜单（menu 包），2.17.0 起换成新格式（旧 menu.yml 会被自动删除）
  *   clean.yml        自动扫地（clean 包）
  *   trashbin.yml     垃圾桶（trashbin 包）
  *   teleport.yml     传送（teleport 包：/back、/home、/warp、/tpa）
@@ -38,7 +38,7 @@ public final class ConfigManager {
     private final GlobalConfig global;
     private final Messages messages;
 
-    private MenuConfig menuConfig;
+    private MenusConfig menuConfig;
     private CleanConfig cleanConfig;
     private ChainConfig chainConfig;
     private TrashBinConfig trashBinConfig;
@@ -58,7 +58,9 @@ public final class ConfigManager {
 
     /** 加载 / 重载全部模块配置 */
     public void loadAll() {
-        menuConfig = new MenuConfig(plugin);
+        // 2.17.0 换了菜单配置格式：旧 menu.yml / 旧格式 menus.yml 先删掉，再按默认值生成新格式
+        MenusConfig.migrateLegacy(plugin);
+        menuConfig = new MenusConfig(plugin);
         cleanConfig = new CleanConfig(plugin);
         chainConfig = new ChainConfig(plugin);
         trashBinConfig = new TrashBinConfig(plugin);
@@ -139,7 +141,7 @@ public final class ConfigManager {
         return messages;
     }
 
-    public MenuConfig menu() {
+    public MenusConfig menu() {
         return menuConfig;
     }
 

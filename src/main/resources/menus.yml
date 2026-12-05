@@ -1,15 +1,30 @@
 # ==========================================================
-# 主菜单（menu 包）
+# 星落平原 菜单（2.17.0 新格式，format: 2）
 # ----------------------------------------------------------
-# 菜单标题、尺寸、边框与每个按钮都在此定义。
+# 这份配置同时驱动两种界面：
+#   · 弹窗界面（dialogUI）：2.17.0 起改用 DialogEngine 渲染
+#   · 箱子界面（box）：老界面，槽位由本文件的 slot 决定
+#
 # 按钮通用字段：
-#   enabled   是否显示该按钮
-#   slot      槽位（0 ~ rows*9-1，行优先：slot = 行*9 + 列）
-#   material  Bukkit 材质名（Material）
-#   name      显示名（MiniMessage）
-#   lore      描述（列表，可省略）
-#   command   点击执行的命令，不含斜杠
-#             （留空 = 由插件内部处理，如垃圾桶 / 家 / 传送点 / 玩家传送 / 随机传送 / 返回按钮）
+#   enabled    是否显示该按钮
+#   icon       图标材质（Bukkit Material），箱子界面用它做物品、弹窗界面用它做图标
+#   name       显示名（MiniMessage）
+#   lore       描述（列表，MiniMessage；弹窗界面会合并成 tooltip）
+#   action     点击后做什么（见下方「动作取值」）
+#   permission 额外的查看权限（留空 = 不限制）
+#   slot       箱子界面的槽位（0 ~ rows*9-1，行优先：slot = 行*9 + 列；-1 = 只在弹窗里显示）
+#
+# 动作取值（action）：
+#   back        返回上一位置（等效 /back）
+#   home        打开「我的家」列表
+#   warp        打开公共传送点列表
+#   trashbin    打开垃圾桶
+#   tpa         打开玩家传送目标选择界面
+#   rtp         随机传送（等效 /rtp）
+#   elytra      鞘翅兑换（消耗见 elytra-exchange）
+#   toggle-ui   在弹窗界面与箱子界面之间切换
+#   command:xxx 执行命令 xxx（不含斜杠，例如 command:dom）
+#   （留空 = 纯展示按钮，点了不会有反应）
 #
 # 槽位分布（5 行 × 9 列，第 0/4 行与第 0/8 列为边框，内容只用行 1~3）：
 #       列0  列1  列2  列3  列4  列5  列6  列7  列8
@@ -21,9 +36,10 @@
 #   返=back(10) 家=home(12) 点=warp(14) 桶=trashbin(16)
 #   随=rtp(19) 领=dominion(21) 传=tpa(23)
 #   翅=elytra(28) 式=ui-toggle(34)
-#
-# 注：垃圾桶入口只保留「桶」这一个按钮（烈焰棒的自动扫地按钮已移除，避免两个按钮做同一件事）。
 # ==========================================================
+
+# 配置格式版本（2.17.0 新格式 = 2）。低于 2 的会被插件删掉并重写默认配置
+format: 2
 
 # 总开关：false 则停用整个菜单（/menu 与 /m 提示未启用）
 enabled: true
@@ -31,10 +47,19 @@ enabled: true
 # 菜单标题（MiniMessage）
 title: "<rainbow><b><i>星落平原 菜单</i></b></rainbow>"
 
-# 菜单行数（1 ~ 6，每行 9 格）。当前布局按 5 行排布
+# 弹窗界面的列数（1 ~ 6，DialogEngine 的 columns）
+columns: 3
+
+# 箱子界面的行数（1 ~ 6，每行 9 格）。当前布局按 5 行排布
 rows: 5
 
-# 边框玻璃
+# 打开菜单需要的权限（留空 = 不限制）
+open-permission: "sfpmenu.player"
+# 缺少上面权限时给玩家的提示（MiniMessage）。
+# 留空则回退到 messages.yml 的 common.no-permission
+permission-message: "<red>你没有权限使用此命令！</red>"
+
+# 边框玻璃（只影响箱子界面）
 border:
   fill: true
   # 按顺序循环填充边框，可放多种颜色玻璃做彩虹边
@@ -56,7 +81,7 @@ border:
     - BROWN_STAINED_GLASS_PANE
     - BLACK_STAINED_GLASS_PANE
 
-# 顶栏玩家头颅
+# 顶栏玩家头颅（只影响箱子界面）
 player-head:
   enabled: true
   slot: 4
@@ -90,31 +115,13 @@ menu-clock:
   join-notice:
     - "<!i><gray>把</gray><white>泥土</white><gray>放进合成格，就能合成</gray><rainbow>菜单钟</rainbow><gray>，手持右键即可打开菜单。</gray>"
 
-# 与功能模块的绑定（一般无需修改）
-bind:
-  trashbin-button: "trashbin"
-  home-button: "home"
-  warp-button: "warp"
-  back-button: "back"
-  tpa-button: "tpa"
-  rtp-button: "rtp"
-  elytra-button: "elytra"
-  ui-toggle-button: "ui-toggle"
-
 # 鞘翅兑换：点击「鞘翅兑换」按钮消耗材料换一个鞘翅（两种材料二选一）
 elytra-exchange:
   # 方案 A：消耗 64 个钻石
   diamond-cost: 64
   # 方案 B：消耗 8 个下界残骸（与钻石二选一，优先扣钻石）
   debris-cost: 8
-  # 旧版单材料配置（cost）已由上面两项取代；填 0 表示不接受该材料。
-  # 两个都填 0 时按钮会提示「不可用」，请至少保留其中一项。
-
-# 权限
-permission: "sfpmenu.player"
-# 缺少上面权限时给玩家的提示（MiniMessage）。
-# 留空则回退到 messages.yml 的 common.no-permission
-permission-message: "<red>你没有权限使用此命令！</red>"
+  # 填 0 表示不接受该材料。两个都填 0 时按钮会提示「不可用」，请至少保留其中一项。
 
 # ---------------- 按钮 ----------------
 buttons:
@@ -123,90 +130,90 @@ buttons:
   back:
     enabled: true
     slot: 10
-    material: ENDER_PEARL
+    icon: ENDER_PEARL
     name: "<light_purple>返回上一位置</light_purple>"
     lore:
       - "<gray>回到上次传送前或死亡的位置</gray>"
-    command: ""
+    action: back
 
   # 个人家（内部动作，打开家列表；删除在家列表里操作）
   home:
     enabled: true
     slot: 12
-    material: RED_BED
+    icon: RED_BED
     name: "<red>我的家</red>"
     lore:
       - "<gray>打开家列表，查看并传送到你的家</gray>"
-    command: ""
+    action: home
 
   # 公共传送点（内部动作，打开传送点列表；传送点由管理员管理）
   warp:
     enabled: true
     slot: 14
-    material: ENDER_EYE
+    icon: ENDER_EYE
     name: "<light_purple>传送点</light_purple>"
     lore:
       - "<gray>打开传送点列表，快速前往服务器各处</gray>"
-    command: ""
+    action: warp
 
   # 垃圾桶（受 trashbin.yml 总开关控制）
   trashbin:
     enabled: true
     slot: 16
-    material: CAULDRON
+    icon: CAULDRON
     name: "<dark_gray>垃圾桶</dark_gray> <gray>(取回扫地物品)</gray>"
     lore:
       - "<gray>点击取回被清扫的物品</gray>"
-    command: ""
+    action: trashbin
 
   # 领地菜单（执行 Dominion 领地插件命令 /dom）
   dominion:
     enabled: true
     slot: 21
-    material: GRASS_BLOCK
+    icon: GRASS_BLOCK
     name: "<green>领地菜单</green>"
     lore:
       - "<gray>管理你的领地</gray>"
-    command: "dom"
+    action: "command:dom"
 
   # 玩家传送（打开「选择传送目标」界面）
   tpa:
     enabled: true
     slot: 23
-    material: COMPASS
+    icon: COMPASS
     name: "<aqua>玩家传送</aqua>"
     lore:
       - "<gray>选择一个在线玩家，再选择传送方向</gray>"
-    command: ""
+    action: tpa
 
-  # 界面样式切换（内部动作，在 dialogUI 与箱子界面之间切换）
+  # 界面样式切换（内部动作，在弹窗界面与箱子界面之间切换）
   ui-toggle:
     enabled: true
     slot: 34
-    material: BOOK
+    icon: BOOK
     name: "<yellow>界面样式</yellow>"
     lore:
-      - "<gray>在 dialogUI 与箱子界面之间切换</gray>"
-    command: ""
+      - "<gray>在弹窗界面与箱子界面之间切换</gray>"
+    action: toggle-ui
 
   # 随机传送（内部动作，等效 /rtp；受 teleport.yml 的 rtp.enabled 控制）
   rtp:
     enabled: true
     slot: 19
-    material: SPYGLASS
+    icon: SPYGLASS
     name: "<green>随机传送</green>"
     lore:
       - "<gray>在允许的世界范围内随机找一处安全落点</gray>"
       - "<gray>冷却：</gray><white>10 分钟</white>"
-    command: ""
+    action: rtp
 
-  # 鞘翅兑换（内部动作，消耗材料换 1 个鞘翅；数量见本文件顶部的 elytra-exchange）
+  # 鞘翅兑换（内部动作，消耗材料换 1 个鞘翅；数量见 elytra-exchange）
   elytra:
     enabled: true
     slot: 28
-    material: ELYTRA
+    icon: ELYTRA
     name: "<light_purple>鞘翅兑换</light_purple>"
     lore:
       - "<gray>消耗 </gray><white>64 个钻石</white><gray> 或 </gray><white>8 个下界残骸</white>"
       - "<gray>兑换 </gray><white>1 个鞘翅</white><gray>（不限次数）</gray>"
-    command: ""
+    action: elytra

@@ -47,9 +47,9 @@
 
 | 模块 | 说明 |
 |------|------|
-| **主菜单** | 5 行居中布局，边框 + 玩家头 + 功能按钮；按钮的开关 / 槽位 / 图标 / 名称 / 命令全在 `menu.yml` |
+| **主菜单** | 5 行居中布局，边框 + 玩家头 + 功能按钮；按钮的开关 / 槽位 / 图标 / 名称 / **动作**全在 `menus.yml`（`format: 2`，按钮自带 `action`，不需要再写绑定表） |
 | **菜单钟** | 把一个泥土放进合成格即可合成的「钟」（带附魔光效），手持右键直接打开菜单，无需记命令 |
-| **界面样式** | 主菜单 / 列表支持 Paper 弹窗（dialogUI）与箱子两种样式，玩家偏好存 `data/settings.db`，`/menuui` 切换 |
+| **界面样式** | 主菜单 / 列表支持弹窗与箱子两种样式，玩家偏好存 `data/settings.db`，`/menuui` 切换；装 [DialogEngine](https://modrinth.com/plugin/dialogengine) 0.8.4+ 时弹窗由它渲染（更简洁的标题 / 正文 / 按钮布局 + 分页 + 条件显隐），没装则退回 Paper 自带 Dialog |
 | **返回上一位置 `/back`** | 回到上次传送前的位置或死亡点，死亡捡尸不用跑图 |
 | **个人家 `/home`** | 默认最多 5 个家，GUI 列表左键传送、右键删除，设置与传送各有冷却 |
 | **公共传送点 `/warp`** | 管理员创建的全服传送点，GUI 列表同样支持左键传送 / 右键删除 |
@@ -64,8 +64,9 @@
 | **处罚系统** | `/sfpwarn` `/sfpkick` `/sfpban` `/sfpmute` + `/sfpcheck` `/sfpunban` `/sfpunmute`，可按权限分级（默认仅 OP）；数据存 `data/punish.db` |
 | **领地入口** | 菜单按钮直接执行 Dominion 的 `/dom`，领地管理交给专业插件 |
 
-> **2.16.0~2.16.9 假人 / 显示更新速览**
+> **2.17.0 菜单重做 + 2.16.0~2.16.9 假人 / 显示更新速览**
 >
+> - **2.17.0 弹窗改用 DialogEngine + 新菜单配置**：`dialogUI` 交给可选依赖 DialogEngine（0.8.4+，`paper-plugin.yml` 里 `required: false`，不装也能启动）：主菜单 / 家 / 传送点 / 玩家传送四个弹窗与两个确认框都由引擎渲染，按钮、图标、tooltip、分页、条件显隐全部来自 `menus.yml`；点击统一回调到 `MenuManager`，与箱子界面同源。菜单配置换新格式 `menus.yml`（`format: 2`，按钮自带 `action: back|home|warp|trashbin|tpa|rtp|elytra|toggle-ui` 或 `command:<命令>`），启动时检测到旧 `menu.yml` / 旧格式会**直接删掉并重新生成**。
 > - **2.16.9 不占在线列表 + 宝库名单开关**：假人登录完成后被移出 `PlayerList.players` —— `/list`、`Bukkit.getOnlinePlayers()`、服务器最大人数、tab 列表都不再算假人，但玩家实体、档案、按 UUID/名字查找、周围区块票据全部保留（区块靠 `ChunkMap` 的玩家票据）；新玩家上线时补发假人档案再隐藏，皮肤照常。`bot.yml` 新增 `vault-bypass-rewarded-list`（2.16.10 起默认 `true`，设 `false` 恢复原版行为）：开启后假人开宝库前/后都把自己从 `server_data.rewarded_players` 摘掉，可以反复开同一个宝库、也不占原版 128 人领奖名单（直接改方块实体数据，绕开 `BlockState` 快照语义）。
 > - **2.16.8 喝药水 + 动作序列编辑器**：假人没有客户端连接、不会被 tick，原版「喝东西」的进度要自己推 —— 现在 `use` 会按动作周期推进使用进度，药水 / 不祥之瓶能正常喝完并生效（不祥之瓶给 120 秒 `BAD_OMEN`，可用来把试炼刷怪笼变成 ominous）。新增 `/sfp player sequence [名字]`（别名 `seq`）：箱子界面里编排「攻击 / 挖掘 / 使用 / 移动 / 潜行 / 疾跑 / 跳跃 / 换手 / 切快捷栏 / 转向 / 等待」的先后与时长，左/右键调时长、Shift 调顺序、Q 删除；存 `bots.yml`，控制台也能 `add / clear / list / run / stop / loop`。
 > - **2.16.7 计分板闪断修复**：刷新改成按玩家缓存「已写入的标题 / 每行组件 / 行数」的增量写回，内容没变不碰计分板 API —— 此前每秒无条件 `setScore + customName` 会触发 Paper 的 Adventure 组件深度序列化比较，玩家一多就把主线程顶住（线程转储卡死在 `CraftScore#customName`）。现在稳定状态每秒 **0 次写入**。
@@ -83,7 +84,7 @@
 |------|------|
 | 服务端 | **Paper 26.1 或更高**（编译目标 26.3，兼容 26.1 / 26.2 / 26.3）；Paper 系如 Purpur 亦可 |
 | Java | 25（编译与运行） |
-| 可选依赖 | [Dominion](https://github.com/ColdeZhang/Dominion)（领地）、[PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI)（占位符） |
+| 可选依赖 | [Dominion](https://github.com/ColdeZhang/Dominion)（领地）、[PlaceholderAPI](https://github.com/PlaceholderAPI/PlaceholderAPI)（占位符）、[DialogEngine](https://modrinth.com/plugin/dialogengine) 0.8.4+（弹窗界面） |
 | 内置依赖 | `org.xerial:sqlite-jdbc`，已 shade 进 jar，**无需另外安装数据库** |
 
 > ⚠️ 这是 **Paper 插件**（`paper-plugin.yml`，不是 `plugin.yml`）。**Spigot / CraftBukkit 无法加载**；使用了 Bukkit 调度器与 `PlayerMoveEvent`，**暂不兼容 Folia**。
@@ -203,7 +204,7 @@
 | 文件 | 对应功能 | 关键项 |
 |------|---------|--------|
 | `config.yml` | 全局 | `mode`（`full` 完整 / `punish-only` 仅处罚）、`debug` 调试日志 |
-| `menu.yml` | 主菜单 | 标题、行数、边框材质、**每个按钮的 `enabled` / `slot` / `material` / `name` / `lore` / `command`**、菜单钟（`menu-clock`：材质 / 名称 / 光效 / 触发方式 / 合成材料） |
+| `menus.yml` | 主菜单 | `format: 2`；标题、列数、行数、边框材质、**每个按钮的 `enabled` / `slot` / `icon` / `name` / `lore` / `action` / `permission`**、菜单钟（`menu-clock`：材质 / 名称 / 光效 / 触发方式 / 合成材料）；旧的 `menu.yml` 启动时自动删除并重建 |
 | `messages.yml` | 全部文案 | 所有面向玩家的提示语，支持 MiniMessage 与 `&a` 传统色码 |
 | `clean.yml` | 自动扫地 | `enabled`、清扫周期、提醒时间点、世界黑白名单、`to-trashbin`（默认 `true` 收入垃圾桶，`false` 直接销毁） |
 | `trashbin.yml` | 垃圾桶 | `enabled`、容量上限、音效 |
@@ -219,7 +220,7 @@
 - **工作模式**：`config.yml` 的 `mode: full | punish-only`。`punish-only` 专为群组子服设计 —— 只装配处罚系统与 `/sfp`，不装配菜单 / 传送 / 扫地 / 垃圾桶 / 假人 / 显示，也不注册它们的命令；**模式改动需重启生效**；
 - **关闭某个功能**：对应文件 `enabled: false`。该模块不加载、不注册事件，菜单入口同步消失；
 - **改配置后生效**：参数类 `/sfp reload` 即时生效；**开关类改动必须重启服务器**（监听器注册不可逆）；
-- **加 / 改菜单按钮**：只编辑 `menu.yml` 的 `buttons` 段，`command` 留空即执行插件内部动作，填 `cmd:xxx` 则以玩家身份执行该命令（领地按钮就是 `cmd:dom`）；
+- **加 / 改菜单按钮**：只编辑 `menus.yml` 的 `buttons` 段，`action` 填内部动作名（`back`/`home`/`warp`/`trashbin`/`tpa`/`rtp`/`elytra`/`toggle-ui`）或 `command:<命令>` 以玩家身份执行（领地按钮就是 `command:dom`），留空则只作说明；
 - **占位符**：文案中使用花括号 `{key}`，不要写 `%key%`（会与 PlaceholderAPI 语法冲突）。
 
 ---
@@ -291,7 +292,7 @@ mvn clean package
 - 开关类配置改动必须重启服务器，`/sfp reload` 只重载参数；
 - 传送模块被关闭时，`/back` `/home` `/warp` 等命令仍会注册，但统一回复「该功能当前未启用」，避免玩家以为命令不存在；
 - 跨世界 `/back` 记录统一走 `PlayerTeleportEvent` 判定，不依赖 `PlayerChangedWorldEvent`（后者拿不到旧坐标）；
-- 当前版本 **2.16.10**：2.16.10 把 `bot.yml` 的 `vault-bypass-rewarded-list` 默认值改为 `true`（假人开箱即用、可反复开宝库）；2.16.9 让假人不再占用在线玩家列表（`/list`、在线人数、最大人数、tab 都不算它，实体/档案/区块照常），并在 `bot.yml` 新增 `vault-bypass-rewarded-list` 开关（`true` 时假人可反复开同一个宝库、不受原版 128 人领奖名单限制）；2.16.8 让假人 `use` 能喝药水 / 不祥之瓶（手动推进原版使用进度），并新增动作序列可视化编辑器 `/sfp player sequence`；2.16.7 把计分板刷新改成增量写回（修主线程假死：`CraftScore#customName` / `setScore` 会触发 Adventure 组件深度序列化比较，原来每秒对每位玩家每行无条件写回；现在内容没变不写，稳定状态 0 次写入）；2.16.6 把假人 `use` 的命中判定换成正版 `Entity#pick`（修泥土放置落错面）；2.16.5 让假人 `use` 能开宝库、创建者 `/tpahere` 召唤自己的假人时跳过预热与冷却并校正头部朝向；2.16.4 假人驻留 / 指向假人的 tpa 自动接受 / 攻击按手持武器结算；2.16.3 出生朝向跟随创建者；2.16.2 修复假人副手使用与视线朝向；2.16.1 改进命令提示并修复假人攻击。功能已可用，但仍有若干交互（tpa 弹窗、假人部分子命令等）只在测试服验证过，生产环境请先在测试服过一遍（26.3 官方目前只有 beta 构建）。
+- 当前版本 **2.17.0**：2.17.0 把弹窗菜单交给可选依赖 DialogEngine 渲染（主菜单 / 家 / 传送点 / 玩家传送 + 两个确认框，不装自动退回 Paper Dialog），并把菜单配置换成 `menus.yml`（`format: 2`，按钮自带 `action`，旧 `menu.yml` 启动时自动删除重建）；2.16.10 把 `bot.yml` 的 `vault-bypass-rewarded-list` 默认值改为 `true`（假人开箱即用、可反复开宝库）；2.16.9 让假人不再占用在线玩家列表（`/list`、在线人数、最大人数、tab 都不算它，实体/档案/区块照常），并在 `bot.yml` 新增 `vault-bypass-rewarded-list` 开关（`true` 时假人可反复开同一个宝库、不受原版 128 人领奖名单限制）；2.16.8 让假人 `use` 能喝药水 / 不祥之瓶（手动推进原版使用进度），并新增动作序列可视化编辑器 `/sfp player sequence`；2.16.7 把计分板刷新改成增量写回（修主线程假死：`CraftScore#customName` / `setScore` 会触发 Adventure 组件深度序列化比较，原来每秒对每位玩家每行无条件写回；现在内容没变不写，稳定状态 0 次写入）；2.16.6 把假人 `use` 的命中判定换成正版 `Entity#pick`（修泥土放置落错面）；2.16.5 让假人 `use` 能开宝库、创建者 `/tpahere` 召唤自己的假人时跳过预热与冷却并校正头部朝向；2.16.4 假人驻留 / 指向假人的 tpa 自动接受 / 攻击按手持武器结算；2.16.3 出生朝向跟随创建者；2.16.2 修复假人副手使用与视线朝向；2.16.1 改进命令提示并修复假人攻击。功能已可用，但仍有若干交互（tpa 弹窗、假人部分子命令等）只在测试服验证过，生产环境请先在测试服过一遍（26.3 官方目前只有 beta 构建）。
 
 ---
 

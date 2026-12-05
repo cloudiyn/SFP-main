@@ -1,9 +1,10 @@
 package cn.starfallplain.sfpmain.menu;
 
 import cn.starfallplain.sfpmain.SfpMain;
+import cn.starfallplain.sfpmain.bot.BotManager;
 import cn.starfallplain.sfpmain.config.ConfigManager;
 import cn.starfallplain.sfpmain.config.Messages;
-import cn.starfallplain.sfpmain.config.module.MenuConfig;
+import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import cn.starfallplain.sfpmain.teleport.TeleportManager;
 import cn.starfallplain.sfpmain.teleport.gui.HomeListGui;
 import cn.starfallplain.sfpmain.teleport.gui.TpaTargetGui;
@@ -15,6 +16,7 @@ import cn.starfallplain.sfpmain.ui.DialogTeleportList;
 import cn.starfallplain.sfpmain.ui.DialogTpaTarget;
 import cn.starfallplain.sfpmain.ui.UiMode;
 import cn.starfallplain.sfpmain.ui.UiPreferenceStore;
+import cn.starfallplain.sfpmain.ui.dialog.SfpDialogMenus;
 import cn.starfallplain.sfpmain.util.SoundUtil;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -32,14 +34,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 菜单界面构建器（完全由 menu.yml 驱动）。
+ * 菜单界面构建器（完全由 menus.yml 驱动）。
  * <p>
- * 标题、行数、边框、按钮的槽位/材质/名称/动作全部读取配置；
+ * 标题、行数、边框、按钮的槽位/图标/名称/动作全部读取配置；
  * 按钮的可见性同时受对应功能模块开关影响，功能关闭时入口自动隐藏。
+ * <p>
+ * 2.17.0 起弹窗界面（dialogUI）改由 DialogEngine 渲染，见
+ * {@link cn.starfallplain.sfpmain.ui.dialog.SfpDialogMenus}；本类只负责箱子界面，
+ * 以及两种界面**共用**的动作解析与执行。
  */
 public class MenuManager {
 
-    /** 标题从 menu.yml 读取，回退到 config.yml 的旧字段 */
+    /** 标题从 menus.yml 读取，回退到 config.yml 的旧字段 */
     private static String resolveTitle(ConfigManager cm) {
         String title = cm.menu().getTitle();
         if (title == null || title.isBlank()) {
@@ -52,7 +58,7 @@ public class MenuManager {
     // ==================== 主菜单 ====================
 
     /**
-     * 打开主菜单，统一做「开关 + 打开权限」校验。
+     * 打开箱子版主菜单，统一做「开关 + 打开权限」校验。
      * <p>
      * 供 /menu 命令与各子界面（垃圾桶 / 家列表 / 传送点列表）的「返回主菜单」按钮复用，
      * 保证所有入口行为一致。
@@ -67,11 +73,11 @@ public class MenuManager {
 
     /** 主菜单的「开关 + 打开权限」校验；箱子 UI 与 dialogUI 共用，保证所有入口行为一致 */
     public static boolean canOpen(SfpMain plugin, Player player) {
-        MenuConfig menuConfig = plugin.getConfigManager().menu();
-        String permission = menuConfig.getOpenPermission();
+        MenusConfig menus = plugin.getConfigManager().menu();
+        String permission = menus.getOpenPermission();
         if (permission != null && !permission.isBlank() && !player.hasPermission(permission)) {
-            // 提示文案优先用 menu.yml 的 permission-message；留空则回退 messages.yml
-            String message = menuConfig.getPermissionMessage();
+            // 提示文案优先用 menus.yml 的 permission-message；留空则回退 messages.yml
+            String message = menus.getPermissionMessage();
             if (message == null || message.isBlank()) {
                 player.sendMessage(plugin.getMessage("common.no-permission", "<red>你没有权限使用此命令！</red>"));
             } else {
@@ -79,42 +85,52 @@ public class MenuManager {
             }
             return false;
         }
-        if (!menuConfig.isEnabled()) {
+        if (!menus.isEnabled()) {
             player.sendMessage(plugin.getMessage("common.feature-disabled", "<red>该功能当前未启用。</red>"));
             return false;
         }
         return true;
     }
 
-    /** 按玩家偏好打开主菜单（dialogUI 或箱子），供 /menu 与各子界面的「返回」共用 */
-    public static void openMenuByPreference(SfpMain plugin, Player player) {
+    /** 玩家是否偏好弹窗界面（未记录偏好时默认弹窗） */
+    private static boolean preferDialog(SfpMain plugin, Player player) {
         UiPreferenceStore store = plugin.getUiPreferenceStore();
         UiMode mode = store != null ? store.get(player.getUniqueId()) : UiMode.DIALOG;
-        if (mode == UiMode.DIALOG) {
-            DialogMenu.open(plugin, player);
-        } else {
-            openMainMenu(plugin, player);
+        return mode == UiMode.DIALOG;
+    }
+
+    /** 按玩家偏好打开主菜单（DialogEngine 弹窗 / Paper 弹窗 / 箱子），供 /menu 与各子界面的「返回」共用 */
+    public static void openMenuByPreference(SfpMain plugin, Player player) {
+        if (!canOpen(plugin, player)) return;
+        if (preferDialog(plugin, player)) {
+            SfpDialogMenus dialogs = plugin.getDialogMenus();
+            if (dialogs == null || !dialogs.openMain(player)) {
+                // DialogEngine 缺席或弹窗没注册成功：退回 Paper 自带的 Dialog 实现
+                DialogMenu.open(plugin, player);
+            }
+            return;
         }
+        openMainMenu(plugin, player);
     }
 
     /**
-     * 解析 menu.yml 得到「槽位 → 动作」映射。
+     * 解析 menus.yml 得到「槽位 → 动作」映射。
      * <p>
      * 与 {@link #createMainMenu} 用的是同一套判定（模块开关、按钮开关、槽位范围），
      * 因此 /sfp test 查出来的绑定结果就是玩家实际点击的结果，不会出现「自检说绑上了、实际没绑」。
      */
-    public static Map<Integer, String> resolveSlotActions(MenuConfig menuConfig, ConfigManager cm) {
+    public static Map<Integer, String> resolveSlotActions(MenusConfig menus, ConfigManager cm) {
         Map<Integer, String> slotActions = new LinkedHashMap<>();
-        int size = menuConfig.getSize();
+        int size = menus.getSize();
 
-        for (MenuConfig.Button button : menuConfig.getButtons().values()) {
-            if (!isFeatureEnabled(button.getId(), menuConfig, cm)) continue;
+        for (MenusConfig.Button button : menus.getButtons().values()) {
+            if (!isFeatureEnabled(button, cm)) continue;
             if (!button.isVisible()) continue;
 
             int slot = button.getSlot();
             if (slot < 0 || slot >= size) continue;
 
-            String action = resolveAction(button, menuConfig);
+            String action = resolveAction(button);
             if (action != null) {
                 slotActions.put(slot, action);
             }
@@ -122,32 +138,39 @@ public class MenuManager {
         return slotActions;
     }
 
-    /** 单个按钮对应的动作串；返回 null 表示该按钮没有任何绑定（点了没反应） */
-    public static String resolveAction(MenuConfig.Button button, MenuConfig menuConfig) {
-        if (button.getId().equals(menuConfig.getTrashBinButtonId())) return MenuHolder.ACTION_TRASHBIN;
-        if (button.getId().equals(menuConfig.getHomeButtonId())) return MenuHolder.ACTION_HOME;
-        if (button.getId().equals(menuConfig.getWarpButtonId())) return MenuHolder.ACTION_WARP;
-        if (button.getId().equals(menuConfig.getBackButtonId())) return MenuHolder.ACTION_BACK;
-        if (button.getId().equals(menuConfig.getTpaButtonId())) return MenuHolder.ACTION_TPA;
-        if (button.getId().equals(menuConfig.getRtpButtonId())) return MenuHolder.ACTION_RTP;
-        if (button.getId().equals(menuConfig.getElytraButtonId())) return MenuHolder.ACTION_ELYTRA;
-        if (button.getId().equals(menuConfig.getUiToggleButtonId())) return MenuHolder.ACTION_TOGGLE_UI;
-        if (!button.getCommand().isBlank()) return MenuHolder.CMD_PREFIX + button.getCommand();
+    /**
+     * 单个按钮对应的动作串；返回 null 表示该按钮没有任何动作（点了没反应）。
+     * <p>
+     * 新格式里按钮自带 {@code action}，这里把它翻译成内部动作标记，
+     * 让箱子界面、DialogEngine 弹窗与 /sfp test 三处共用同一套语义。
+     */
+    public static String resolveAction(MenusConfig.Button button) {
+        if (button == null || !button.hasAction()) return null;
+        String action = button.getAction().trim();
+        if (MenusConfig.Action.BACK.equals(action)) return MenuHolder.ACTION_BACK;
+        if (MenusConfig.Action.HOME.equals(action)) return MenuHolder.ACTION_HOME;
+        if (MenusConfig.Action.WARP.equals(action)) return MenuHolder.ACTION_WARP;
+        if (MenusConfig.Action.TRASHBIN.equals(action)) return MenuHolder.ACTION_TRASHBIN;
+        if (MenusConfig.Action.TPA.equals(action)) return MenuHolder.ACTION_TPA;
+        if (MenusConfig.Action.RTP.equals(action)) return MenuHolder.ACTION_RTP;
+        if (MenusConfig.Action.ELYTRA.equals(action)) return MenuHolder.ACTION_ELYTRA;
+        if (MenusConfig.Action.TOGGLE_UI.equals(action)) return MenuHolder.ACTION_TOGGLE_UI;
+        String command = MenusConfig.Action.commandOf(action);
+        if (command != null && !command.isBlank()) return MenuHolder.CMD_PREFIX + command;
         return null;
     }
 
     /**
-     * 返回所有「可见且槽位合法」的按钮（按 menu.yml 顺序），供 dialogUI 渲染。
+     * 返回所有「可见且槽位合法」的按钮（按 menus.yml 顺序），供弹窗界面渲染。
      * <p>
-     * <b>包含没绑动作的说明性按钮</b>：箱子 UI 会把它显示出来，
-     * 所以 dialogUI 也必须显示，否则同一份 menu.yml 在两种界面下按钮集合不一致。
-     * 这类按钮点击不做任何事，由 {@link DialogMenu} 挂一个空回调实现。
+     * <b>包含没有动作的说明性按钮</b>：箱子 UI 会把它显示出来，
+     * 所以弹窗界面也必须显示，否则同一份配置在两种界面下按钮集合不一致。
      */
-    public static List<MenuConfig.Button> activeButtons(MenuConfig menuConfig, ConfigManager cm) {
-        List<MenuConfig.Button> result = new ArrayList<>();
-        int size = menuConfig.getSize();
-        for (MenuConfig.Button button : menuConfig.getButtons().values()) {
-            if (!isFeatureEnabled(button.getId(), menuConfig, cm)) continue;
+    public static List<MenusConfig.Button> activeButtons(MenusConfig menus, ConfigManager cm) {
+        List<MenusConfig.Button> result = new ArrayList<>();
+        int size = menus.getSize();
+        for (MenusConfig.Button button : menus.getButtons().values()) {
+            if (!isFeatureEnabled(button, cm)) continue;
             if (!button.isVisible()) continue;
             if (button.getSlot() < 0 || button.getSlot() >= size) continue;
             result.add(button);
@@ -156,10 +179,10 @@ public class MenuManager {
     }
 
     /**
-     * 执行一个按钮动作。箱子 UI 与 dialogUI **共用同一套逻辑**，保证点击结果一致。
+     * 执行一个按钮动作。箱子 UI、DialogEngine 弹窗与 Paper 弹窗实现**共用同一套逻辑**，
+     * 保证三种界面的点击结果一致。
      * <p>
-     * 调用方（箱子 UI 的点击处理 / dialogUI 的回调）负责在需要时先关闭自己的界面，
-     * 这里只负责「把动作做出来」。
+     * 调用方负责在需要时先关闭自己的界面，这里只负责「把动作做出来」。
      */
     public static void runAction(SfpMain plugin, Player player, String action) {
         if (action == null) return;
@@ -195,9 +218,9 @@ public class MenuManager {
     }
 
     /**
-     * 打开家列表（按玩家偏好分流出 dialogUI 或箱子界面）。
+     * 打开家列表（按玩家偏好分流出弹窗或箱子界面）。
      * <p>
-     * 菜单按钮（{@code acthome}）与 {@code /home} 无参命令**共用这一个入口**，
+     * 菜单按钮（{@code home}）与 {@code /home} 无参命令**共用这一个入口**，
      * 保证两个入口在两种界面下表现完全一致。
      */
     public static void openHomeList(SfpMain plugin, Player player) {
@@ -207,10 +230,12 @@ public class MenuManager {
                     "<red>该功能当前未启用。</red>"));
             return;
         }
-        UiPreferenceStore store = plugin.getUiPreferenceStore();
-        UiMode mode = store != null ? store.get(player.getUniqueId()) : UiMode.DIALOG;
+        boolean dialog = preferDialog(plugin, player);
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (mode == UiMode.DIALOG) {
+            if (!player.isOnline()) return;
+            if (dialog) {
+                SfpDialogMenus dialogs = plugin.getDialogMenus();
+                if (dialogs != null && dialogs.openHomes(player)) return;
                 DialogTeleportList.open(plugin, player, true, 0);
             } else {
                 HomeListGui.open(plugin, player, manager, 0);
@@ -219,7 +244,7 @@ public class MenuManager {
     }
 
     /**
-     * 打开传送点列表（按玩家偏好分流出 dialogUI 或箱子界面）。
+     * 打开传送点列表（按玩家偏好分流出弹窗或箱子界面）。
      * 与 {@link #openHomeList} 同理，供菜单按钮与 {@code /warp} 无参命令共用。
      */
     public static void openWarpList(SfpMain plugin, Player player) {
@@ -229,10 +254,12 @@ public class MenuManager {
                     "<red>该功能当前未启用。</red>"));
             return;
         }
-        UiPreferenceStore store = plugin.getUiPreferenceStore();
-        UiMode mode = store != null ? store.get(player.getUniqueId()) : UiMode.DIALOG;
+        boolean dialog = preferDialog(plugin, player);
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (mode == UiMode.DIALOG) {
+            if (!player.isOnline()) return;
+            if (dialog) {
+                SfpDialogMenus dialogs = plugin.getDialogMenus();
+                if (dialogs != null && dialogs.openWarps(player)) return;
                 DialogTeleportList.open(plugin, player, false, 0);
             } else {
                 WarpListGui.open(plugin, player, manager, 0);
@@ -242,7 +269,7 @@ public class MenuManager {
 
     /**
      * 打开「选择传送目标」界面（按玩家偏好分流）。
-     * 供菜单按钮（{@code acttpa}）调用；命令入口是 {@code /tpa <玩家名>}，不需要列表。
+     * 供菜单按钮（{@code tpa}）调用；命令入口是 {@code /tpa <玩家名>}，不需要列表。
      */
     public static void openTpaTarget(SfpMain plugin, Player player) {
         if (plugin.getTpaManager() == null) {
@@ -250,10 +277,12 @@ public class MenuManager {
                     "<red>该功能当前未启用。</red>"));
             return;
         }
-        UiPreferenceStore store = plugin.getUiPreferenceStore();
-        UiMode mode = store != null ? store.get(player.getUniqueId()) : UiMode.DIALOG;
+        boolean dialog = preferDialog(plugin, player);
         Bukkit.getScheduler().runTask(plugin, () -> {
-            if (mode == UiMode.DIALOG) {
+            if (!player.isOnline()) return;
+            if (dialog) {
+                SfpDialogMenus dialogs = plugin.getDialogMenus();
+                if (dialogs != null && dialogs.openTpa(player)) return;
                 DialogTpaTarget.open(plugin, player, 0);
             } else {
                 TpaTargetGui.open(plugin, player, 0);
@@ -274,18 +303,25 @@ public class MenuManager {
                         : "<green>界面已切换为箱子界面。</green>"));
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline()) return;
-            if (next == UiMode.DIALOG) {
-                DialogMenu.open(plugin, player);
-            } else {
-                openMainMenu(plugin, player);
-            }
+            openMenuByPreference(plugin, player);
         });
+    }
+
+    /**
+     * 在线玩家（含假人）。
+     * <p>
+     * 2.16.9 起假人不在 {@code Bukkit.getOnlinePlayers()} 里，但传送目标列表、补全等
+     * 场合仍然要能看到它们，所以统一从 BotManager 取。
+     */
+    public static List<Player> onlinePlayersIncludingBots(SfpMain plugin) {
+        BotManager bots = plugin.getBotManager();
+        return bots != null ? bots.onlinePlayersIncludingBots() : new ArrayList<>(Bukkit.getOnlinePlayers());
     }
 
     /**
      * 消耗材料兑换一个鞘翅（2.10.2 起支持「钻石 <b>或</b> 下界残骸」二选一）。
      * <p>
-     * 无论箱子 UI 还是 dialogUI，点击「鞘翅兑换」按钮最终都走到这里，行为一致。
+     * 无论箱子 UI 还是弹窗界面，点击「鞘翅兑换」按钮最终都走到这里，行为一致。
      * 流程：先判断材料够不够 → 够才扣除 → 给一个鞘翅；背包放不下时掉在脚下，
      * 避免物品凭空消失。
      * <p>
@@ -298,12 +334,12 @@ public class MenuManager {
      */
     private static void exchangeElytra(SfpMain plugin, Player player) {
         Messages messages = plugin.getConfigManager().messages();
-        MenuConfig menuConfig = plugin.getConfigManager().menu();
-        int diamondCost = menuConfig.getElytraDiamondCost();
-        int debrisCost = menuConfig.getElytraDebrisCost();
+        MenusConfig menus = plugin.getConfigManager().menu();
+        int diamondCost = menus.getElytraDiamondCost();
+        int debrisCost = menus.getElytraDebrisCost();
 
-        if (!menuConfig.isElytraExchangeUsable()) {
-            plugin.getLogger().warning("menu.yml 的 elytra-exchange 把钻石与残骸都配成了 0，鞘翅兑换已停用。");
+        if (!menus.isElytraExchangeUsable()) {
+            plugin.getLogger().warning("menus.yml 的 elytra-exchange 把钻石与残骸都配成了 0，鞘翅兑换已停用。");
             messages.send(player, "menu.elytra-misconfigured",
                     "<red>鞘翅兑换当前不可用，请联系管理员。</red>", Map.of());
             return;
@@ -360,8 +396,8 @@ public class MenuManager {
      * 升到 2.10.2 后那条旧文案不会被刷新。若不提供该别名，玩家会看到字面量 {@code {have}}。
      */
     private static Map<String, String> requirement(int diamondCost, int debrisCost,
-                                                  int diamondHave, int debrisHave,
-                                                  Material payMaterial, int payAmount) {
+                                                   int diamondHave, int debrisHave,
+                                                   Material payMaterial, int payAmount) {
         Map<String, String> ph = new LinkedHashMap<>();
         // {cost} = 本次实际扣除的**数量**（纯数字）。
         // 保持为纯数字是有意的：2.10.0/2.10.1 的旧文案是「已消耗 {cost} 个钻石」，
@@ -401,32 +437,32 @@ public class MenuManager {
 
     public static Inventory createMainMenu(SfpMain plugin, Player player) {
         ConfigManager cm = plugin.getConfigManager();
-        MenuConfig menuConfig = cm.menu();
+        MenusConfig menus = cm.menu();
         Messages messages = cm.messages();
 
-        int size = menuConfig.getSize();
-        Map<Integer, String> slotActions = resolveSlotActions(menuConfig, cm);
-        MenuHolder holder = new MenuHolder(MenuHolder.MenuType.MAIN, slotActions, menuConfig);
+        int size = menus.getSize();
+        Map<Integer, String> slotActions = resolveSlotActions(menus, cm);
+        MenuHolder holder = new MenuHolder(MenuHolder.MenuType.MAIN, slotActions, menus);
 
         Component title = Messages.deserialize(resolveTitle(cm));
         Inventory inv = Bukkit.createInventory(holder, size, title);
         holder.setInventory(inv);
-        applyBorder(inv, menuConfig);
+        applyBorder(inv, menus);
 
         // 顶栏玩家头颅（配置可关）
-        if (menuConfig.isShowPlayerHead() && menuConfig.getPlayerHeadSlot() < size) {
-            inv.setItem(menuConfig.getPlayerHeadSlot(), createPlayerHead(player,
+        if (menus.isShowPlayerHead() && menus.getPlayerHeadSlot() < size) {
+            inv.setItem(menus.getPlayerHeadSlot(), createPlayerHead(player,
                     messages.raw("menu.head-name", "<!i><yellow>{player}</yellow>")
                             .replace("{player}", player.getName())));
         }
 
-        for (MenuConfig.Button button : menuConfig.getButtons().values()) {
-            if (!isFeatureEnabled(button.getId(), menuConfig, cm)) continue;
+        for (MenusConfig.Button button : menus.getButtons().values()) {
+            if (!isFeatureEnabled(button, cm)) continue;
             if (!button.isVisible()) continue;
 
             int slot = button.getSlot();
             if (slot < 0 || slot >= size) {
-                plugin.getLogger().warning("menu.yml 中按钮 '" + button.getId()
+                plugin.getLogger().warning("menus.yml 中按钮 '" + button.getId()
                         + "' 的槽位 " + slot + " 超出菜单范围（0~" + (size - 1) + "），已忽略。");
                 continue;
             }
@@ -436,19 +472,31 @@ public class MenuManager {
         return inv;
     }
 
-    /** 按钮绑定的功能模块是否启用 */
-    private static boolean isFeatureEnabled(String buttonId, MenuConfig menuConfig, ConfigManager cm) {
-        if (buttonId.equals(menuConfig.getTrashBinButtonId())) return cm.trashBin().isEnabled();
-        if (buttonId.equals(menuConfig.getHomeButtonId())) return cm.teleport().isEnabled() && cm.teleport().isHomeEnabled();
-        if (buttonId.equals(menuConfig.getWarpButtonId())) return cm.teleport().isEnabled() && cm.teleport().isWarpEnabled();
-        if (buttonId.equals(menuConfig.getBackButtonId())) return cm.teleport().isEnabled() && cm.teleport().isBackEnabled();
-        if (buttonId.equals(menuConfig.getTpaButtonId())) return cm.teleport().isEnabled() && cm.teleport().isTpaEnabled();
-        if (buttonId.equals(menuConfig.getRtpButtonId())) return cm.teleport().isEnabled() && cm.teleport().isRtpEnabled();
+    /** 按钮动作对应的功能模块是否启用（动作留空的展示按钮永远显示） */
+    private static boolean isFeatureEnabled(MenusConfig.Button button, ConfigManager cm) {
+        String action = button.getAction();
+        if (action == null || action.isBlank()) return true;
+        if (MenusConfig.Action.TRASHBIN.equals(action)) return cm.trashBin().isEnabled();
+        if (MenusConfig.Action.HOME.equals(action)) {
+            return cm.teleport().isEnabled() && cm.teleport().isHomeEnabled();
+        }
+        if (MenusConfig.Action.WARP.equals(action)) {
+            return cm.teleport().isEnabled() && cm.teleport().isWarpEnabled();
+        }
+        if (MenusConfig.Action.BACK.equals(action)) {
+            return cm.teleport().isEnabled() && cm.teleport().isBackEnabled();
+        }
+        if (MenusConfig.Action.TPA.equals(action)) {
+            return cm.teleport().isEnabled() && cm.teleport().isTpaEnabled();
+        }
+        if (MenusConfig.Action.RTP.equals(action)) {
+            return cm.teleport().isEnabled() && cm.teleport().isRtpEnabled();
+        }
         return true;
     }
 
-    private static ItemStack createButton(MenuConfig.Button button) {
-        ItemStack item = ItemStack.of(button.getMaterial(), 1);
+    private static ItemStack createButton(MenusConfig.Button button) {
+        ItemStack item = ItemStack.of(button.getIcon(), 1);
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.displayName(Messages.deserialize("<!i>" + button.getName()));
@@ -467,11 +515,11 @@ public class MenuManager {
 
     // ==================== 工具方法 ====================
 
-    private static void applyBorder(Inventory inv, MenuConfig menuConfig) {
-        if (!menuConfig.isFillBorder()) return;
+    private static void applyBorder(Inventory inv, MenusConfig menus) {
+        if (!menus.isFillBorder()) return;
         int size = inv.getSize();
         int rows = size / 9;
-        List<Material> materials = menuConfig.getBorderMaterials();
+        List<Material> materials = menus.getBorderMaterials();
         int index = 0;
         for (int slot = 0; slot < size; slot++) {
             int row = slot / 9;

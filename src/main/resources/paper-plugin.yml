@@ -38,6 +38,12 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+    # 弹窗界面引擎：本插件通过反射调用其 API（join-classpath 可以保持 false），
+    # 缺席时自动退回 Paper 自带的 Dialog 实现。
+    DialogEngine:
+      load: BEFORE
+      required: false
+      join-classpath: false
     # 领地：本插件只是让菜单按钮执行 /dom，不接触其 API，故不共享类路径
     Dominion:
       load: BEFORE

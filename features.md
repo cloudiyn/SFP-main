@@ -11,7 +11,7 @@
 - 插件名（`name`）：`SFP-main` —— 决定日志前缀与数据目录（`plugins/SFP-main/`）
 - 主类：`cn.starfallplain.sfpmain.SfpMain`（包名 `cn.starfallplain.sfpmain`、主类 `SfpMain`）
 - 元信息文件：`src/main/resources/paper-plugin.yml`（`version` 由 `${version}` 过滤）
-- 当前版本：**2.16.10**（2.16.10 一项：**宝库领奖名单开关默认改为开启** —— `bot.yml` 的 `vault-bypass-rewarded-list` 默认值由 `false` 改为 `true`：假人开宝库前/后都会把自己从 `server_data.rewarded_players` 里摘掉，开箱即用、无需额外配置；老服务器配置里已经写成 `false` 的不会被覆盖（`mergeDefaults` 只补缺失键），要恢复原版就保留 `false`；2.16.9 两项：① **假人不再占用在线玩家列表** —— 假人走完 `PlayerList#placeNewPlayer`（登录、玩家实体、区块票据全部照旧）后，反射把假人从 `PlayerList.players`（`CopyOnWriteArrayList`）里摘掉：`/list`、`Bukkit.getOnlinePlayers()`、服务器最大人数、tab 列表都不再算假人；摘之前先对每位在线玩家调 `Player#unlistPlayer` 隐藏 tab，`ClientboundPlayerInfoUpdatePacket` 的玩家档案仍保留（实体、皮肤照常），`playersByUUID`/`playersByName` 也不动，所以 `Bukkit.getPlayer(uuid)`、`/tpa` 按名字找目标仍然可用；区块票据在 `ChunkMap` 的 `playerMap`/`distanceManager` 上、与 `PlayerList.players` 无关，所以假人周围区块照常加载。新玩家上线时 `BotListener#onJoin` 会给它补发一次假人档案再隐藏（否则客户端没有假人档案、只能拿默认皮肤渲染）；传送目标界面（`/tpa` 的箱子界面、dialogUI 目标列表）与 `/tpa` 补全改用 `BotManager#onlinePlayersIncludingBots()`，假人仍可被 `/tpa`/`/tpahere` 选中。② **宝库领奖名单开关** —— `bot.yml` 新增 `vault-bypass-rewarded-list`（2.16.10 起默认 true；设 false 恢复原版行为）。为 true 时，假人每次对着宝库按下使用键前、开完之后都会把自己从 `server_data.rewarded_players` 里摘掉（反射直接改世界里的 `VaultBlockEntity.serverData`，因为 `Block#getState()` 返回的是快照、改快照不写回世界），于是同一个假人可以把同一个宝库无限次开、也不占原版 128 人领奖名单；只影响假人自己的开箱过程。2.16.8 两项：**假人可以自己喝药水 / 不祥之瓶** —— 假人没有客户端连接、`ServerPlayer#tick()` 不会被驱动，原版「喝东西」的进度只在实体 tick 里递减（`LivingEntity#updatingUsingItem()`），原来 `use` 调完 `useItem` 只会「开始喝」然后永远喝不完（不消耗、不给效果）。现在 `BotActions#useTick` 发现假人在使用物品就按动作周期调 `NmsBotFactory#tickUsingItem`（反射 private `updatingUsingItem()`）推进进度，喝完由原版 `completeUsingItem` 正常结算；不祥之瓶喝完给 120 秒 `BAD_OMEN`，靠近试炼刷怪笼就能把它变成 ominous（用户需求：假人自动喝不祥之瓶激活试炼刷怪笼）。**动作序列可视化编辑器** —— `/sfp player sequence [名字]` 打开箱子 GUI，把「攻击 / 挖掘 / 使用 / 移动 / 潜行 / 疾跑 / 跳跃 / 换手 / 切快捷栏 / 转向 / 等待」编成有先后、带时长的序列（仿 Modrinth NPC Plugin 的点击动作编辑方式），左/右键调时长、Shift 调顺序、Q 删除，底排按钮负责添加/清空/运行/循环/帮助/关闭；序列存 `bots.yml`，控制台也能 `add / clear / list / run / stop / loop`；2.16.7 一项：**计分板刷新不再无条件写回（修主线程假死）** —— Paper 的 `CraftScore#customName` 会把 Adventure 组件转成原版组件后走 `Objects.equals(新组件, 旧组件)` 比较，而 `AdventureComponent#equals` 内部是**一次深度序列化**（`WrapperAwareSerializer.serialize`，牵动整条 `com.mojang.serialization` 编码链）；`Score#setScore` 在目标记分项 displayAutoUpdate 打开时同样会走这条比较（`Scoreboard$PlayerScores` 里 `newDisplay.equals(score.display())`）。原来 `ScoreboardManager#apply` 每秒对每位玩家、每一行都无条件 `setScore + customName`，在线人数一多就在主线程上堆出秒级卡顿（线程转储卡死在 `CraftScore.customName`）。现在按玩家缓存「已写入的标题 / 每行组件 / 行数」并复用 `Score` 句柄，只有渲染结果**真的变化**时才调用计分板 API，稳定状态下每秒刷新是 0 次写入；行数变化时才重排分数并 `resetScores` 多余行，玩家退出或计分板被其他插件换掉（`player.getScoreboard() != 缓存实例`）时重建；2.16.6 一项：**假人 `use` 的命中判定改用原版视线** —— 原来 `BotActions#lookingAt` 是 0.05 格体素步进，「从哪一面进入」只能按相邻采样点跨了哪个轴去猜，斜着看、贴着方块边缘看或者站在一格差上时很容易猜错面，摆放方块就会落到错误的面上（表现为「按住 use 泥土放不出去」「放歪一格」）；现在 `use` 改走 `NmsBotFactory#pickBlock` → 原版 `Entity#pick(range, 1.0f, false)` → `ServerLevel#clip(ClipContext.Block.OUTLINE, Fluid.NONE)`，直接取 clip 返回的 `BlockHitResult`（真方块、真进入面、真命中点），主副手顺序仍是原版「主手 `useItemOn` → 未消费再主手 `useItem` → 再副手」；挖掘仍用 `lookingAt`（挖掘只需要知道是哪块方块，不需要面）。实测（独立测试服）：主手泥土 + 副手石铲对着草地按住 `use`，会先放泥土、下一 tick 命中新放的泥土后由副手铲成 `dirt_path`，即「先放泥土再铲成小径」；2.16.5 两项：① **假人 `use` 能开宝库** —— 原版 `VaultBlock#useItemOn` 只在方块状态为 ACTIVE 时接受钥匙，而 ACTIVE 靠「附近有被探测到的玩家」在状态刷新时切换（默认 `activation_range` 4 格），假人站在 4~5 格的使用距离上按了等于白按；且开过一次后假人进入 `rewarded_players` 会被探测排除，只有假人在场时宝库再也回不到 ACTIVE。现在 `BotActions#useTick` 在视线命中 `Material.VAULT`、方块是 INACTIVE、且假人手里拿着该宝库的 `key_item`、还没开过时，先把 blockstate 的 `vault_state` 拉成 ACTIVE 再交给原版逻辑校验钥匙/发战利品；② **创建者召唤自己的假人即点即到** —— `/tpahere` 的目标是发起者**自己创建的假人**时走快速通道：跳过 `tpa.request-cooldown-seconds` 发起冷却、跳过 `teleport.delay-seconds` 传送预热、不记 `tpa.teleport-cooldown-seconds` 传送冷却（其他组合仍走原流程），并且传送后显式同步假人的 `yRot/xRot/yHeadRot/yBodyRot`（落点与创建者重叠时沿用创建者朝向，被安全落点挪开 >1 格则转身面向创建者），修掉「人到了头还朝着旧方向」；2.16.4 三项假人改进：① **驻留** —— `bots.yml` 新增 `homes` 段记录每个假人最后所在的位置与朝向（创建/删除/在线保存时刷新），`/sfp player spawn <名字>` 省略坐标时优先回原地生成（世界不存在则报错提示），`kill` 只删假人本体记录、**不删驻地**，所以删掉再 spawn 仍回原处；② **自动接受 tpa** —— 传送请求的目标是假人时，延迟一 tick 走与 `/tpaccept` 相同的 `accept` 流程（假人不会点按钮，请求不必等到过期）；③ **攻击按手持武器结算** —— 假人不是被 `ServerPlayer#tick` 驱动的真客户端，原版 `LivingEntity#detectEquipmentUpdates()` 从不运行，装备的 `ATTACK_DAMAGE` 修饰符挂不上（实测手持木剑只有 1.0 点伤害）；现在 `NmsBotFactory#attack` 在出手前反射调用它同步装备，木剑 4 / 下界合金剑 8、锋利每级加成与附魔都按武器结算；同时**假人攻击永远打不碎盔甲架**（取消原「同一周期连打两下」的逻辑，改由 `BotListener` 在 `EntityDamageByEntityEvent` 里取消假人对盔甲架的全部伤害，横扫误伤同样被挡）；2.16.3 假人出生朝向跟随创建者：`NmsBotFactory#spawn` 现在在 `placeNewPlayer` 之前就按 `Location` 的 yaw/pitch 写好 `yRot/xRot/yHeadRot/yBodyRot`（此前 `ServerPlayer` 构造后朝向是 0/0，等 `applySettings` 再转会让出生包先按「朝 +Z」广播出去）；`/sfp player spawn <名字> <世界> <x> <y> <z>` 只给坐标时，yaw/pitch 也取执行者的朝向（控制台仍是 0/0）；2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
+- 当前版本：**2.17.0**（2.17.0 三项：① **dialogUI 改由 DialogEngine 渲染** —— 新增可选依赖 DialogEngine 0.8.4（`paper-plugin.yml` 里 `required: false`，不装也能启动）；弹窗的标题/正文/按钮宽度/tooltip/物品图标/分页/条件显隐都交给引擎，本插件只提供数据与动作：`ui/dialog/SfpDialogMenus` 注册 `sfp:main`、`sfp:homes`、`sfp:warps`、`sfp:tpa` 四个列表弹窗与 `sfp:tpa-direction`、`sfp:home-choice` 两个 `confirmation` 选择框，列表数据走 `registerList`（`sfp_homes`/`sfp_warps`/`sfp_players`）+ 引擎的 `for-each`/`per-page` 分页，点击经 `registerAction`（标签 `sfp:action`）回调到 `MenuManager#runAction`，与箱子界面同源；② **桥接是反射的** —— `DialogEngineBridge` 调 `DialogEngine#api()`，拿不到 API 只打一条 info，dialogUI 自动回退到旧的 Paper `Dialog` 实现（`ui/DialogMenu`、`DialogTeleportList`、`DialogTpaTarget` 仍保留）；③ **菜单配置换成 `menus.yml`（`format: 2`）** —— 按钮自带 `action`（`back`/`home`/`warp`/`trashbin`/`tpa`/`rtp`/`elytra`/`toggle-ui` 或 `command:<命令>`），删掉了 `bind.*-button` 绑定表；启动时检测到旧 `menu.yml` 或 `format < 2` 的 `menus.yml` 会直接删掉并重新生成新格式（`MenusConfig#migrateLegacy`）；2.16.10 一项：**宝库领奖名单开关默认改为开启** —— `bot.yml` 的 `vault-bypass-rewarded-list` 默认值由 `false` 改为 `true`：假人开宝库前/后都会把自己从 `server_data.rewarded_players` 里摘掉，开箱即用、无需额外配置；老服务器配置里已经写成 `false` 的不会被覆盖（`mergeDefaults` 只补缺失键），要恢复原版就保留 `false`；2.16.9 两项：① **假人不再占用在线玩家列表** —— 假人走完 `PlayerList#placeNewPlayer`（登录、玩家实体、区块票据全部照旧）后，反射把假人从 `PlayerList.players`（`CopyOnWriteArrayList`）里摘掉：`/list`、`Bukkit.getOnlinePlayers()`、服务器最大人数、tab 列表都不再算假人；摘之前先对每位在线玩家调 `Player#unlistPlayer` 隐藏 tab，`ClientboundPlayerInfoUpdatePacket` 的玩家档案仍保留（实体、皮肤照常），`playersByUUID`/`playersByName` 也不动，所以 `Bukkit.getPlayer(uuid)`、`/tpa` 按名字找目标仍然可用；区块票据在 `ChunkMap` 的 `playerMap`/`distanceManager` 上、与 `PlayerList.players` 无关，所以假人周围区块照常加载。新玩家上线时 `BotListener#onJoin` 会给它补发一次假人档案再隐藏（否则客户端没有假人档案、只能拿默认皮肤渲染）；传送目标界面（`/tpa` 的箱子界面、dialogUI 目标列表）与 `/tpa` 补全改用 `BotManager#onlinePlayersIncludingBots()`，假人仍可被 `/tpa`/`/tpahere` 选中。② **宝库领奖名单开关** —— `bot.yml` 新增 `vault-bypass-rewarded-list`（2.16.10 起默认 true；设 false 恢复原版行为）。为 true 时，假人每次对着宝库按下使用键前、开完之后都会把自己从 `server_data.rewarded_players` 里摘掉（反射直接改世界里的 `VaultBlockEntity.serverData`，因为 `Block#getState()` 返回的是快照、改快照不写回世界），于是同一个假人可以把同一个宝库无限次开、也不占原版 128 人领奖名单；只影响假人自己的开箱过程。2.16.8 两项：**假人可以自己喝药水 / 不祥之瓶** —— 假人没有客户端连接、`ServerPlayer#tick()` 不会被驱动，原版「喝东西」的进度只在实体 tick 里递减（`LivingEntity#updatingUsingItem()`），原来 `use` 调完 `useItem` 只会「开始喝」然后永远喝不完（不消耗、不给效果）。现在 `BotActions#useTick` 发现假人在使用物品就按动作周期调 `NmsBotFactory#tickUsingItem`（反射 private `updatingUsingItem()`）推进进度，喝完由原版 `completeUsingItem` 正常结算；不祥之瓶喝完给 120 秒 `BAD_OMEN`，靠近试炼刷怪笼就能把它变成 ominous（用户需求：假人自动喝不祥之瓶激活试炼刷怪笼）。**动作序列可视化编辑器** —— `/sfp player sequence [名字]` 打开箱子 GUI，把「攻击 / 挖掘 / 使用 / 移动 / 潜行 / 疾跑 / 跳跃 / 换手 / 切快捷栏 / 转向 / 等待」编成有先后、带时长的序列（仿 Modrinth NPC Plugin 的点击动作编辑方式），左/右键调时长、Shift 调顺序、Q 删除，底排按钮负责添加/清空/运行/循环/帮助/关闭；序列存 `bots.yml`，控制台也能 `add / clear / list / run / stop / loop`；2.16.7 一项：**计分板刷新不再无条件写回（修主线程假死）** —— Paper 的 `CraftScore#customName` 会把 Adventure 组件转成原版组件后走 `Objects.equals(新组件, 旧组件)` 比较，而 `AdventureComponent#equals` 内部是**一次深度序列化**（`WrapperAwareSerializer.serialize`，牵动整条 `com.mojang.serialization` 编码链）；`Score#setScore` 在目标记分项 displayAutoUpdate 打开时同样会走这条比较（`Scoreboard$PlayerScores` 里 `newDisplay.equals(score.display())`）。原来 `ScoreboardManager#apply` 每秒对每位玩家、每一行都无条件 `setScore + customName`，在线人数一多就在主线程上堆出秒级卡顿（线程转储卡死在 `CraftScore.customName`）。现在按玩家缓存「已写入的标题 / 每行组件 / 行数」并复用 `Score` 句柄，只有渲染结果**真的变化**时才调用计分板 API，稳定状态下每秒刷新是 0 次写入；行数变化时才重排分数并 `resetScores` 多余行，玩家退出或计分板被其他插件换掉（`player.getScoreboard() != 缓存实例`）时重建；2.16.6 一项：**假人 `use` 的命中判定改用原版视线** —— 原来 `BotActions#lookingAt` 是 0.05 格体素步进，「从哪一面进入」只能按相邻采样点跨了哪个轴去猜，斜着看、贴着方块边缘看或者站在一格差上时很容易猜错面，摆放方块就会落到错误的面上（表现为「按住 use 泥土放不出去」「放歪一格」）；现在 `use` 改走 `NmsBotFactory#pickBlock` → 原版 `Entity#pick(range, 1.0f, false)` → `ServerLevel#clip(ClipContext.Block.OUTLINE, Fluid.NONE)`，直接取 clip 返回的 `BlockHitResult`（真方块、真进入面、真命中点），主副手顺序仍是原版「主手 `useItemOn` → 未消费再主手 `useItem` → 再副手」；挖掘仍用 `lookingAt`（挖掘只需要知道是哪块方块，不需要面）。实测（独立测试服）：主手泥土 + 副手石铲对着草地按住 `use`，会先放泥土、下一 tick 命中新放的泥土后由副手铲成 `dirt_path`，即「先放泥土再铲成小径」；2.16.5 两项：① **假人 `use` 能开宝库** —— 原版 `VaultBlock#useItemOn` 只在方块状态为 ACTIVE 时接受钥匙，而 ACTIVE 靠「附近有被探测到的玩家」在状态刷新时切换（默认 `activation_range` 4 格），假人站在 4~5 格的使用距离上按了等于白按；且开过一次后假人进入 `rewarded_players` 会被探测排除，只有假人在场时宝库再也回不到 ACTIVE。现在 `BotActions#useTick` 在视线命中 `Material.VAULT`、方块是 INACTIVE、且假人手里拿着该宝库的 `key_item`、还没开过时，先把 blockstate 的 `vault_state` 拉成 ACTIVE 再交给原版逻辑校验钥匙/发战利品；② **创建者召唤自己的假人即点即到** —— `/tpahere` 的目标是发起者**自己创建的假人**时走快速通道：跳过 `tpa.request-cooldown-seconds` 发起冷却、跳过 `teleport.delay-seconds` 传送预热、不记 `tpa.teleport-cooldown-seconds` 传送冷却（其他组合仍走原流程），并且传送后显式同步假人的 `yRot/xRot/yHeadRot/yBodyRot`（落点与创建者重叠时沿用创建者朝向，被安全落点挪开 >1 格则转身面向创建者），修掉「人到了头还朝着旧方向」；2.16.4 三项假人改进：① **驻留** —— `bots.yml` 新增 `homes` 段记录每个假人最后所在的位置与朝向（创建/删除/在线保存时刷新），`/sfp player spawn <名字>` 省略坐标时优先回原地生成（世界不存在则报错提示），`kill` 只删假人本体记录、**不删驻地**，所以删掉再 spawn 仍回原处；② **自动接受 tpa** —— 传送请求的目标是假人时，延迟一 tick 走与 `/tpaccept` 相同的 `accept` 流程（假人不会点按钮，请求不必等到过期）；③ **攻击按手持武器结算** —— 假人不是被 `ServerPlayer#tick` 驱动的真客户端，原版 `LivingEntity#detectEquipmentUpdates()` 从不运行，装备的 `ATTACK_DAMAGE` 修饰符挂不上（实测手持木剑只有 1.0 点伤害）；现在 `NmsBotFactory#attack` 在出手前反射调用它同步装备，木剑 4 / 下界合金剑 8、锋利每级加成与附魔都按武器结算；同时**假人攻击永远打不碎盔甲架**（取消原「同一周期连打两下」的逻辑，改由 `BotListener` 在 `EntityDamageByEntityEvent` 里取消假人对盔甲架的全部伤害，横扫误伤同样被挡）；2.16.3 假人出生朝向跟随创建者：`NmsBotFactory#spawn` 现在在 `placeNewPlayer` 之前就按 `Location` 的 yaw/pitch 写好 `yRot/xRot/yHeadRot/yBodyRot`（此前 `ServerPlayer` 构造后朝向是 0/0，等 `applySettings` 再转会让出生包先按「朝 +Z」广播出去）；`/sfp player spawn <名字> <世界> <x> <y> <z>` 只给坐标时，yaw/pitch 也取执行者的朝向（控制台仍是 0/0）；2.16.2 修复假人副手使用物品（树苗副手、骨粉左手）无效：① `NmsBotFactory#setRotation` 原来只写 NMS `yRot/xRot`，但 26.3 里玩家的**真实视线方向**（`LivingEntity#getViewYRot`）和 Bukkit 的 `getLocation().getYaw()`（`Entity#getBukkitYaw`）都读 **`yHeadRot`** —— 假人「数据上转了、实际没转」，对着树苗/作物用骨粉会打空；现在头/身旋转（`setYHeadRot`/`setYBodyRot` + `yHeadRotO`/`yBodyRotO`）一起写。② `BotActions#lookingAt` 的体素射线原来整段跳过「可通行方块」，而树苗/作物/花**有描边形状但无碰撞箱**，假人永远瞄不到它们；现在只跳过空气/流体/无描边方块，与原版 `ClipContext.Block.OUTLINE` 口径一致；2.16.1 修复假人攻击：根因是假人不被 tick 驱动、`attackStrengthTicker` 冻结在 0.1，用 `chargeAttack` 顶满充能并自计时攻击间隔（原 `getAttackCooldown() >= 0.95` 门槛导致一次都打不出）；不再跳过盔甲架（同一动作周期连打两次，对应原版 5 tick 内两下才碎）、攻击前按脚下方块校正 NMS `onGround`，让主手是剑时恢复原版横扫；同时优化命令提示：未知子命令先回显输入并给相似建议、缺参/非法参数给完整用法、无权限提示带权限节点、新增 `/sfp player help`、修正补全，详见 [§0.6](#06-命令提示与补全)；2.16.0 右键假人背包改成可编辑的物品栏界面（主手/副手实时可改）；`use` 动作按主手→副手依次尝试，物品耗尽时按手持物品类型从背包补货；新增拾取白名单 `pickup-whitelist`，空列表维持全部拾取；2.15.1 修复假人启用 `pickup_items` 后不拾取掉落物：动作循环扫描周围掉落物并调用原版拾取流程；2.15.0 新增 `/sfp sweep on/off` 开关及 SQLite 持久化区块例外；2.13.0 新增连锁挖矿：蹲下挖矿时按同种矿脉 BFS 连锁（上限 32 块），每块扣 0.1 饱食度，逐块走原版 `BlockBreakEvent` 以兼容领地保护，假人不参与连锁；2.12.0 把假人重做成 minecraft-fakeplayer 的效果：命令改为 `/sfp player`（简写 `/sfp fp`），新增选择 / 背包 / 设置 / 肤色 / 传送 / 经验 / 以假人身份执行命令 / 丢物品 / 交换手 / 快捷栏，以及**持续动作** attack·mine·use·move 与一次性动作 jump·sneak·sprint·look·turn·ride·sleep·wakeup·stop，右键假人开背包，个人默认配置与 PAPI 占位符；2.11.0 是一轮「自检修复」：传送粒子间隔 `particle-interval-ticks` 与延迟传送预加载真正生效、`/home` `/warp` 无参按界面偏好分流、处罚音效恢复播放、主菜单按钮上移一行、dialogUI 补齐说明按钮与全部文案外置、代码里的中文全部搬进 messages.yml，并删掉 `clean.skip-named-items` 与 `punish.messages.join-warn-notice` 两个死键；2.10.2 修复鞘翅兑换提示把 MiniMessage 标签当字面量打印的问题，价格改为 64 钻石或 8 下界残骸二选一；2.10.1 修复跨服被封禁玩家卡在「加载地形中」；2.10.0 主菜单新增「鞘翅兑换」按钮；2.9.1 新增「仅处罚」工作模式；2.9.0 菜单新增「随机传送」按钮；2.8.0 处罚数据库位置可配置；2.7.0 新增处罚系统）
 
 ---
 
@@ -50,7 +50,8 @@
 ```
 1) configManager = new ConfigManager(this)
      └─ 读 config.yml（GlobalConfig，走 Bukkit 的 getConfig）+ messages.yml（Messages）
-     └─ loadAll()：依次 new 出 Menu/Clean/TrashBin/Teleport/Bot 五个 Config
+     └─ loadAll()：先 MenusConfig.migrateLegacy()（删旧 menu.yml / 旧格式 menus.yml），
+        再依次 new 出 Menu/Clean/TrashBin/Teleport/Bot 五个 Config
         （每个 Config 构造时就 load() → onLoaded()，把 yml 的值缓存成字段）
 2) 按开关装配模块（顺序有意义）：
      ★ punish-only 模式下跳过以下全部 setup，只留 setupPunish()
@@ -61,6 +62,8 @@
                          → 注册 TeleportListener / TeleportGuiListener / TpaListener
      setupBot()          假人：new BotManager（读 bots.yml）→ startActions()（4 tick 动作任务 +
                          1 tick 移动任务）→ 注册 BotListener → runTask 延后一 tick 执行 restoreOnStart()
+     setupDialogEngine() 弹窗：装 DialogEngine 时反射桥接并注册 sfp:* 弹窗（没装则跳过，
+                          dialogUI 回退到 Paper Dialog）；/sfp reload 会先注销再重新注册
      setupMenu()         菜单：注册 MenuListener（菜单本身是懒构建的，无状态）
      setupMenuClock()    菜单钟：注册合成配方 + MenuClockListener + MenuClockJoinListener（依赖主菜单已启用）
      setupPunish()       处罚：new PunishManager（内含独立 SQLite punish.db）→ 注册 PunishListener
@@ -70,6 +73,7 @@
 ```
 
 `onDisable`：`trashBinManager.save()` → `teleportManager.shutdown()`（关 DB）→
+`dialogMenus.unregister()`（注销 DialogEngine 里的 sfp:* 弹窗）→
 `tpaManager.shutdown()`（取消过期任务）→ `botManager.saveData() + shutdown()` →
 `menuClockManager.unregisterRecipe()`（注销菜单钟配方）→ `punishManager.shutdown()`（关处罚 DB）。
 
@@ -78,7 +82,7 @@
 | 文件 | 对应类 | 说明 |
 |---|---|---|
 | `config.yml` | `GlobalConfig` | 全局：`mode`（工作模式）、`debug`。**不继承 AbstractConfig**，直接走 `plugin.getConfig()` |
-| `menu.yml` | `MenuConfig` | 主菜单标题/尺寸/边框/按钮 + 菜单钟（`menu-clock`）+ 鞘翅兑换（`elytra-exchange`） |
+| `menus.yml` | `MenusConfig` | 主菜单标题/尺寸/边框/按钮（按钮自带 `action`）+ 菜单钟（`menu-clock`）+ 鞘翅兑换（`elytra-exchange`）；旧 `menu.yml` 启动时自动删除并重建 |
 | `clean.yml` | `CleanConfig` | 自动扫地 |
 | `chain.yml` | `ChainConfig` | 连锁挖矿（触发条件 / 连锁上限 / 饱食度费率 / 收录方块） |
 | `trashbin.yml` | `TrashBinConfig` | 垃圾桶 |
@@ -199,18 +203,39 @@ Paper 插件不支持 `plugin.yml` 的 `commands` 段，全部命令在
 
 **入口**：`/menu`、`/m`、菜单内子界面的「返回主菜单」按钮。
 
+> **2.17.0 起配置文件是 `menus.yml`（`format: 2`）**：按钮自带 `action`，不再有 `bind.*-button`
+> 绑定表。启动时检测到旧格式（`menu.yml`，或 `format` 低于 2 的 `menus.yml`）会**直接删除**，
+> 再由插件重新生成一份新格式默认文件（`MenusConfig#migrateLegacy`）。老服第一次升级会丢掉
+> 旧菜单文件，插件生成的是与 2.16.x 相同的默认布局。
+
+**打开链路**：
+
 ```
 MenuCommand#execute
   → 玩家判断 → sfpmenu.player 判断
-  → MenuManager.openMainMenu(plugin, player)
-       ├─ 打开权限（menu.yml 的 permission）校验
-       ├─ menu.yml 的 enabled 校验
-       └─ createMainMenu() → player.openInventory(...)
+  → MenuManager.openMenuByPreference(plugin, player)
+       ├─ MenuManager.canOpen(...)：menus.yml 的 open-permission、enabled
+       ├─ 偏好 dialogUI → SfpDialogMenus#openMain（DialogEngine 弹窗，见 §1.2）
+       │    └─ 未装 DialogEngine / 弹窗没注册好 → 回退 ui/DialogMenu（Paper Dialog）
+       └─ 偏好箱子 → MenuManager.openMainMenu → createMainMenu → openInventory
 ```
 
+**`menus.yml` 结构（新格式）**：
+
+- 顶层：`format`（固定 2；低于 2 视为旧格式直接删）、`enabled`、`title`、`columns`（弹窗列数）、
+  `rows`（箱子行数，代码夹在 1~6）、`open-permission`、`permission-message`
+- `border`：`fill` + `materials`（按顺序循环填充边框格）
+- `player-head`：`enabled` / `slot` / `name`
+- `menu-clock`：菜单钟的材质 / 名称 / lore / 合成配方（详见 §1.1）
+- `elytra-exchange`：`diamond-cost` / `debris-cost`（详见 §1.0）
+- `buttons.<id>`：`enabled`、`slot`、`icon`、`name`、`lore`、`action`、`permission`
+  - `action`：`back` / `home` / `warp` / `trashbin` / `tpa` / `rtp` / `elytra` / `toggle-ui`，
+    或 `command:<命令>`（如 `command:dom` → 执行 `/dom`）；**留空 = 只作说明、点了没反应**
+  - `enabled: false` 隐藏；`permission` 不满足时也隐藏（箱子与弹窗行为一致）
+
 **`createMainMenu` 构建过程**：
-1. `MenuHolder`（携带 `slotActions` 映射 + MenuConfig）
-2. 尺寸 = `rows * 9`（menu.yml 的 `rows`，代码夹在 1~6）
+1. `MenuHolder`（携带 `slotActions` 映射 + `MenusConfig`）
+2. 尺寸 = `rows * 9`（menus.yml 的 `rows`，代码夹在 1~6）
 3. `applyBorder()`：按 `border.materials` 循环填充边框格（第 0/末行、第 0/末列），
    **只填 `getItem(slot) == null` 的格子**，所以按钮永远覆盖边框
 4. 顶栏玩家头颅（`player-head.enabled` / `player-head.slot`）
@@ -218,7 +243,7 @@ MenuCommand#execute
    `isFeatureEnabled(id)`（绑定模块的开关）→ `button.isVisible()`（按钮自身 enabled）
    → 槽位在 `[0, size)` 内（越界只记 warning 并跳过）
 
-**按钮 → 动作**（`MenuManager#resolveAction`，`MenuHolder` 里是 `cmd:` 前缀的内部动作串）：
+**按钮 → 动作**（`MenuManager#resolveAction` 把 `action` 翻译成 `MenuHolder` 里的内部动作串；下表是默认值）：
 
 | 按钮 id | 槽位 | 图标 | 动作 |
 |---|---|---|---|
@@ -234,40 +259,68 @@ MenuCommand#execute
 
 > **布局（2.11.0 调整）**：5 行的内容行是 1~3（第 0/4 行、第 0/8 列是边框）——
 > 行 1 = back/home/warp/trashbin，行 2 = rtp/dominion/tpa，行 3 = elytra/ui-toggle。
-> 2.10.x 的槽位整体比现在低一行（10~16 空着），已上移一行对齐 `menu.yml` 顶部的示意图。
-> 改槽位时**同步改 `menu.yml` 顶部那张 ASCII 图**，否则图和实际会对不上。
+> 2.10.x 的槽位整体比现在低一行（10~16 空着），已上移一行对齐 `menus.yml` 顶部的示意图。
+> 改槽位时**同步改 `menus.yml` 顶部那张 ASCII 图**，否则图和实际会对不上。
 
-- 绑定关系来自 `menu.yml` 的 `bind.*-button`（默认值就是按钮 id）。
+- 按钮与动作是**一对一的**：`buttons.<id>.action` 写什么就做什么，不再有 `bind.*` 绑定表。
 - 动作分派在 `MenuListener#onInventoryClick`：`cmd:` 前缀 → `closeInventory()` +
   下一 tick `performCommand(...)`；内部动作 → 各自的 `handleXxx`。
 - **垃圾桶入口只有一个**：早期用烈焰棒做的 `clean` 按钮和垃圾桶功能重复，已删除。
 - 菜单/sub-GUI 的点击一律 `setCancelled(true)`（含拖拽），防止物品被拿走。
 
 **界面样式（dialogUI / 箱子）**：玩家偏好存 `settings.db`（`ui_preferences` 表，默认 dialogUI），
-用 `/menuui` 命令或菜单里的「界面样式」按钮切换。`MenuCommand` 按偏好分流：
+用 `/menuui` 命令或菜单里的「界面样式」按钮切换。`MenuManager.openMenuByPreference` 按偏好分流：
 
-- dialogUI → `ui/DialogMenu`（Paper 弹窗：`DialogType.multiAction(...).columns(2)`，
-  每按钮一个 `customClick` 回调直接执行动作）
+- dialogUI → `ui/dialog/SfpDialogMenus`（**DialogEngine 弹窗**，见 §1.2）；装不上 DialogEngine
+  时回退 `ui/DialogMenu`（Paper Dialog，旧实现仍保留但不再默认使用）
 - box → `MenuManager.openMainMenu`（箱子）
 
 两种界面**共用** `MenuManager.activeButtons / resolveAction / runAction / canOpen`，
 因此按钮内容与点击结果完全一致；`MenuListener` 已经薄化成「关界面 → `runAction`」。
 
-- **打开权限的提示文案优先取 `menu.yml` 的 `permission-message`**（MiniMessage，留空则回退
+- **打开权限的提示文案优先取 `menus.yml` 的 `permission-message`**（MiniMessage，留空则回退
   `messages.yml` 的 `common.no-permission`）—— 这个键在 2.11.0 之前没有任何调用点。
 
-**列表类界面也已 dialogUI 化**（1.3/1.4/1.5）：
-- `ui/DialogTeleportList` —— 家列表 / 传送点列表共用的弹窗版（一页 6 条 + 上一页/返回/下一页翻页，翻页重开弹窗），点击条目传送
-- `ui/DialogTpaTarget` —— 在线玩家选择弹窗版，点击发起 `/tpa`
-- 二者与箱子 UI 一样按偏好分流（`MenuManager.openHomeList / openWarpList / openTpaTarget`）
-- **`/home`、`/warp` 无参也走同一套分流**（2.11.0 修：此前命令入口固定开箱子界面，
-  玩家偏好 dialogUI 时点命令反而看到箱子）
+**列表类界面同样按偏好分流**：
+
+- dialogUI → `SfpDialogMenus` 的 `sfp:homes` / `sfp:warps` / `sfp:tpa`（列表数据走引擎的
+  `for-each + per-page`，翻页由引擎处理）
+- 回退链：DialogEngine 缺席 → `ui/DialogTeleportList`（家 / 传送点）、`ui/DialogTpaTarget`（选人）
+- 箱子 → `HomeListGui` / `WarpListGui` / `TpaTargetGui`
+- 三个入口统一在 `MenuManager.openHomeList / openWarpList / openTpaTarget` 分流，
+  `/home`、`/warp` 无参也走同一套
 - **dialogUI 按钮无左右键**，列表只保留「点击 = 传送 / 发起 tpa」主动作；删除用 `/delhome /delwarp`、`tpahere` 用 `/tpahere`（箱子 UI 保留右键）
 - 列表类弹窗的标题/翻页/返回**复用箱子 UI 的键**（`home.title`、`warp.title`、`tpa.gui-title`、
   `teleport.prev|next`、`common.back-to-menu`），条目与「操作选择框」的文案在 `messages.yml`
   的 `dialogui.*`（2.11.0 起不再有写死在代码里的中文）
 
 垃圾桶（需要取物品）保持箱子 UI，不做 dialogUI。
+
+### 1.2 DialogEngine 弹窗（`ui/dialog`，2.17.0）
+
+> 2.17.0 把 dialogUI 从「手拼 Paper `Dialog` API」换成 **DialogEngine 0.8.4** 渲染：
+> 结构、样式（标题/正文/按钮宽度/tooltip/物品图标/分页/条件显隐）交给引擎，本插件只提供
+> 数据与动作。**DialogEngine 是可选依赖**（`paper-plugin.yml` 里 `required: false`，
+> 通过反射桥接，不装也能启动，只是 dialogUI 回退到 Paper 实现）。
+
+- **桥接**：`DialogEngineBridge` 用反射调 `ai.resourcepack.dialogs.api.DialogEngine#api()`，
+  不写编译期依赖；`registerDialog / registerAction / registerList` 分别把 SFP 的弹窗、
+  动作回调（`Proxy` 实现引擎的 `ActionHandler`）与列表数据注册进去；`unregister()` 在关服 /
+  重载配置时调用。桥接类拿不到 API 时只打一条 info，不抛异常。
+- **弹窗 id**：`sfp:main`（主菜单）、`sfp:homes`、`sfp:warps`、`sfp:tpa`（选人）、
+  `sfp:tpa-direction` / `sfp:home-choice`（`confirmation` 类型的选择框）。
+- **主菜单按钮**完全由 `menus.yml` 生成（与箱子同源）：`label` = 名字、`tooltip` = lore、
+  `permission` 透传，`actions` 统一写成 `[sfp:action] <动作串>`。
+- **列表数据**：`sfp_homes` / `sfp_warps` / `sfp_players` 三个 `ListProvider`，行字段
+  `name` / `location` / `world` / `info`；YAML 里用 `for-each` + `per-page` 分页。
+- **动作回调**：`SfpDialogMenus#onAction` 收到动作串后，`act*` / `cmd:*` 直接交给
+  `MenuManager.runAction`（与箱子点击同一条路径）；列表条目则走
+  `home-choice` / `home-teleport` / `home-delete` / `warp-teleport` / `tpa-direction` /
+  `tpa-to` / `tpa-here`。会话变量同时带 `name`（给 messages.yml 的文案用）与
+  `target`/`home`（给回调取值用）。
+- **验证**：`/de list` 能看到 `sfp:` 下的 6 个弹窗，`/de info sfp:main` 显示
+  `9 buttons`；`/sfp test` 的菜单段落会显示「dialogUI 主菜单构建正常」。没有真人客户端时
+  可以用假人验证渲染：`sfp fp cmd <假人> de open sfp:main`（无异常即说明整条链路可用）。
 
 ### 1.0 鞘翅兑换（`MenuManager#exchangeElytra`）
 
@@ -276,7 +329,7 @@ MenuCommand#execute
 
 - **入口**：主菜单的 `elytra` 按钮（slot 28，材质 `ELYTRA`）→ 内部动作 `actelytra`
   → `MenuManager#exchangeElytra(plugin, player)`。箱子 UI 与 dialogUI 共用这一条路径。
-- **兑换规则**：`menu.yml` 的 `elytra-exchange.diamond-cost`（默认 **64**）个钻石
+- **兑换规则**：`menus.yml` 的 `elytra-exchange.diamond-cost`（默认 **64**）个钻石
   **或** `debris-cost`（默认 **8**）个下界残骸（`ANCIENT_DEBRIS`）→ 得到 1 个鞘翅。
   **不限次数**、无冷却，也没有独立权限节点（沿用菜单的 `sfpmenu.player`）。
 - **扣除顺序**：**优先扣钻石**，钻石不够再扣残骸。所以两种材料都有但只有钻石够时，
@@ -291,14 +344,14 @@ MenuCommand#execute
   因为 Bukkit 的 `removeItem` 本身就只作用于**存储槽位**；若用 `getContents()`，
   会把副手/盔甲的钻石也数进去，出现「数够了却扣不掉」的错位。
   `PlayerInventory` 并未覆写 `getContents()`，副手属于 `getExtraContents()`，两者口径确实不同。
-- **配置键**：`menu.yml` 的 `elytra-exchange.diamond-cost` / `debris-cost`（均 ≥0，填 0 = 不接受该材料）；
-  `bind.elytra-button`（默认 `"elytra"`）。两者的**兼容读法**：仍会读旧的单个 `cost` 键当钻石数。
+- **配置键**：`menus.yml` 的 `elytra-exchange.diamond-cost` / `debris-cost`（均 ≥0，填 0 = 不接受该材料）；
+  两者的**兼容读法**：仍会读旧的单个 `cost` 键当钻石数。
   **两个都配 0 会让按钮点了只提示「不可用」**，`/sfp test` 会专门报这一条。
 - **文案**：`messages.yml` 的 `menu.elytra-success` / `menu.elytra-not-enough` /
   `menu.elytra-misconfigured`
   （新文案占位符：`{cost_need}` / `{cost_text}` / `{diamond}` / `{debris}` /
   `{diamond_have}` / `{debris_have}`；旧文案兼容别名 `{have}` / `{cost}`，见下方提示块）。
-- **改价注意**：按钮的 lore 是**写死的文案**（`menu.yml` 的 `buttons.elytra.lore`），
+- **改价注意**：按钮的 lore 是**写死的文案**（`menus.yml` 的 `buttons.elytra.lore`），
   改价格时务必同步改 lore，否则界面显示与实际扣费不一致。
   `/sfp test` 会在 lore 数字与配置不一致时给出提示。
 
@@ -334,7 +387,7 @@ MenuCommand#execute
 
 ```
 合成：ShapelessRecipe(键 sfp-main:menu_clock, 结果=菜单钟)
-       材料来自 menu.yml 的 menu-clock.recipe.ingredients（默认 [DIRT]）
+       材料来自 menus.yml 的 menu-clock.recipe.ingredients（默认 [DIRT]）
        → 启动时 MenuClockManager#registerRecipe() 注册；插件禁用时 removeRecipe()
 右键：MenuClockListener#onInteract（PlayerInteractEvent）
   → 只看主手 HAND，动作须为 RIGHT_CLICK_AIR / RIGHT_CLICK_BLOCK
@@ -348,11 +401,11 @@ MenuCommand#execute
 - **附魔光效**用 `ItemMeta#setEnchantmentGlintOverride(true)`（Paper API），不消耗真实附魔。
 - **触发范围**由 `menu-clock.trigger` 决定：`both`（默认，看向方块/空气都触发，并取消该次方块交互）
   或 `air`（只在没看向方块时触发，不干预开箱等方块交互）。
-- **依赖主菜单**：`menu.yml` 的 `enabled: false` 时连菜单钟一起不注册（避免合出来的钟点了没反应）。
+- **依赖主菜单**：`menus.yml` 的 `enabled: false` 时连菜单钟一起不注册（避免合出来的钟点了没反应）。
 - **进服提示**：`MenuClockJoinListener`（2.7.0）在玩家进入时逐行发送
-  `menu-clock.join-notice`（menu.yml，多行 MiniMessage），提醒「可以合成菜单钟」。
+  `menu-clock.join-notice`（menus.yml，多行 MiniMessage），提醒「可以合成菜单钟」。
   仅在**主菜单 + 菜单钟都启用**时发送。
-- 配置全在 `menu.yml` 的 `menu-clock` 段：`enabled / material / name / lore / glint / trigger /
+- 配置全在 `menus.yml` 的 `menu-clock` 段：`enabled / material / name / lore / glint / trigger /
   join-notice / recipe.enabled / recipe.ingredients`。
 
 ---
@@ -479,7 +532,7 @@ MenuCommand#execute
 
 | 分支 | 流程 |
 |---|---|
-| `home` 无参 | `MenuManager.openHomeList(...)` 按玩家偏好分流：dialogUI → `DialogTeleportList`，箱子 → `HomeListGui`（与菜单「我的家」按钮同一入口） |
+| `home` 无参 | `MenuManager.openHomeList(...)` 按玩家偏好分流：dialogUI → `SfpDialogMenus` 的 `sfp:homes`（DialogEngine 缺席时回退 `DialogTeleportList`），箱子 → `HomeListGui`（与菜单「我的家」按钮同一入口） |
 | `home <名>` | 取名 → 不存在提示 → `worldExists()` → 冷却(`home.teleport-cooldown-seconds`) → `teleport()` → 施加冷却 + 提示 |
 | `sethome [名]` | 设置冷却(`set-cooldown-seconds`) → 名字校验（`util/NameUtil`：**中文**/字母/数字/下划线，1~16）→ **若是新家**校验上限（`max-homes`，`sfpmenu.home.bypass-limit` 可绕）→ `HomeStore#save` → 施加设置冷却 + 提示 |
 | `delhome <名>` | `HomeStore#delete`，返回 false 说明不存在 |
@@ -652,7 +705,7 @@ TrashBinCommand.openPage(plugin, player, manager, page)（供命令与翻页共�
 
 椅子功能已按要求整体删除：`chair` 包、`chair.yml`、菜单 `chair` 按钮与 `MenuHolder.ACTION_CHAIR`、
 `messages.yml` 的 `chair.*` 文案、`paper-plugin.yml` 的椅子权限节点、`SelfTest` 的椅子检查全部移除，
-`menu.yml` 的 ASCII 布局图也不再标注「坐」。这里保留章号只为让后续章节编号稳定（0~4、6~13 不变），
+`menus.yml` 的 ASCII 布局图也不再标注「坐」。这里保留章号只为让后续章节编号稳定（0~4、6~13 不变），
 不再有对应的代码与配置；如需恢复请参考 git 历史。
 
 ---
@@ -1299,11 +1352,11 @@ SQLite 的 `ALTER TABLE` 限制：只能加列 / 改列名 / 删列（3.35+）�
    那一刻集合字段还是 null（NPE），而且初始化器随后还会把填好的内容覆盖成空集合。
    集合类字段一律在 `onLoaded()` 内部 `new`。（2.0.3 修的启动崩溃就是这个）
 3. **改表结构必须走 §10.2 的两步**，否则老库不会升级。
-4. **新增菜单按钮**：只需改 `menu.yml`（`buttons.<id>` + 必要时 `bind.*-button`）。
-   若要内部动作，才需要动 `MenuHolder`（加常量）+ `MenuManager`（`resolveAction` /
-   `isFeatureEnabled`）+ `MenuListener`（分派）。`command:` 留空且不在 `bind.*` 里 = 点了没反应
+4. **新增菜单按钮**：只需改 `menus.yml`（`buttons.<id>`，`action` 用现成枚举或 `command:<命令>`）。
+   若要新的内部动作，才需要动 `MenuHolder`（加常量）+ `MenuManager`（`resolveAction` /
+   `isFeatureEnabled`）+ `MenuListener`（分派）。`action` 留空 = 点了没反应
    （`/sfp test` 会报出来；有 lore 的纯说明按钮会被识别为「仅作说明展示」）。
-   改槽位别忘了同步 `menu.yml` 顶部那张 ASCII 布局图。
+   改槽位别忘了同步 `menus.yml` 顶部那张 ASCII 布局图。
 5. **子界面导航行布局改动要同步两处**：`TrashBinHolder` 与 `TeleportListHolder` /
    `TpaTargetHolder` 各有一份 `SLOT_*` 常量。
 6. **开关类改动（enabled）无法热重载**：监听器注册不可逆，必须重启服务器；
@@ -1344,7 +1397,7 @@ SQLite 的 `ALTER TABLE` 限制：只能加列 / 改列名 / 删列（3.35+）�
 | 配置项 | 原状态 → 现状 |
 |---|---|
 | `teleport.particle-interval-ticks` | 读进来后从未使用（间隔写死 20 tick）→ 现在真正控制粒子间隔 |
-| `menu.yml` 的 `permission-message` | `MenuConfig#getPermissionMessage()` 无调用点 → 现在是无权限时的提示文案（留空回退 `common.no-permission`） |
+| `menus.yml` 的 `permission-message` | `MenusConfig#getPermissionMessage()` 无调用点 → 现在是无权限时的提示文案（留空回退 `common.no-permission`） |
 
 > 上面这些死键如果还留在某台服务器的配置文件里，`/sfp test` 会逐条报出来（提示删除）——
 > 排查依据就是 `SelfTest` 里那段按版本累积的失效键清单。
@@ -1364,7 +1417,7 @@ SQLite 的 `ALTER TABLE` 限制：只能加列 / 改列名 / 删列（3.35+）�
 - [ ] 若要界面：新建 Holder + Gui，点击统一挂在对应 Listener；导航行沿用 §2.7 的槽位约定
 - [ ] 数据持久化：能进 SQLite 的走 db 包（注意 §10.2 的迁移步骤）；
       小数据用 YAML；**纯会话态一律放内存**；异步线程要读的数据放内存缓存（参考 §9.4）
-- [ ] 若绑定菜单按钮：`menu.yml` 加按钮 + `bind.*-button`，并按第 4 条改三个类
+- [ ] 若新增菜单按钮：`menus.yml` 的 `buttons.<id>` 写 `action`（或 `command:`），并按第 4 条改三个类
 - [ ] **把本功能写进 features.md**（入口 / 调用链 / 流程 / 配置键 / 权限 / 数据文件）
 - [ ] 构建 + 真机冒烟（`/sfp test` 应全绿；GUI 与交互需真人验证）
 - [ ] **按钮 lore 里若写死了其它配置的数值**（冷却、材料数量、关键字），把比对规则加进

@@ -5,7 +5,7 @@ import cn.starfallplain.sfpmain.clean.FloorCleanManager;
 import cn.starfallplain.sfpmain.config.ConfigManager;
 import cn.starfallplain.sfpmain.config.Messages;
 import cn.starfallplain.sfpmain.config.module.ChainConfig;
-import cn.starfallplain.sfpmain.config.module.MenuConfig;
+import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import cn.starfallplain.sfpmain.menu.MenuClockManager;
 import cn.starfallplain.sfpmain.menu.MenuHolder;
 import cn.starfallplain.sfpmain.menu.MenuManager;
@@ -198,7 +198,7 @@ public final class SelfTest {
         Map<String, Boolean> loaded = new LinkedHashMap<>();
         loaded.put("config.yml", cm.global() != null);
         loaded.put("messages.yml", cm.messages() != null);
-        loaded.put("menu.yml", cm.menu() != null && cm.menu().raw() != null);
+        loaded.put("menus.yml", cm.menu() != null && cm.menu().raw() != null);
         loaded.put("clean.yml", cm.clean() != null && cm.clean().raw() != null);
         loaded.put("trashbin.yml", cm.trashBin() != null && cm.trashBin().raw() != null);
         loaded.put("teleport.yml", cm.teleport() != null && cm.teleport().raw() != null);
@@ -379,10 +379,10 @@ public final class SelfTest {
     private static void checkMenu(SfpMain plugin, Report r, CommandSender sender) {
         r.section("菜单");
         ConfigManager cm = plugin.getConfigManager();
-        MenuConfig menu = cm.menu();
+        MenusConfig menu = cm.menu();
 
         if (!menu.isEnabled()) {
-            r.warn("menu.yml 的 enabled 为 false，/menu 会提示未启用");
+            r.warn("menus.yml 的 enabled 为 false，/menu 会提示未启用");
             return;
         }
         int size = menu.getSize();
@@ -391,11 +391,11 @@ public final class SelfTest {
         List<String> outOfRange = new ArrayList<>();
         List<String> unbound = new ArrayList<>();
         List<String> infoOnly = new ArrayList<>();
-        for (MenuConfig.Button b : menu.getButtons().values()) {
+        for (MenusConfig.Button b : menu.getButtons().values()) {
             if (b.getSlot() < 0 || b.getSlot() >= size) {
                 outOfRange.add(b.getId() + "(" + b.getSlot() + ")");
             }
-            if (b.isVisible() && MenuManager.resolveAction(b, menu) == null) {
+            if (b.isVisible() && MenuManager.resolveAction(b) == null) {
                 // 有说明文案的按钮属于「纯展示」，是设计如此；两者都没有才算真问题
                 if (b.getLore() != null && !b.getLore().isEmpty()) infoOnly.add(b.getId());
                 else unbound.add(b.getId());
@@ -407,10 +407,10 @@ public final class SelfTest {
         else r.warn("这些按钮既没绑动作也没有说明文案，点了完全没反应：" + String.join(", ", unbound));
 
         // 槽位冲突：slotActions 是 Map，两个按钮抢同一格时**后一个静默覆盖前一个**，
-        // 界面上少一个按钮却没有任何报错 —— 手改 menu.yml 槽位时最容易踩的坑
+        // 界面上少一个按钮却没有任何报错 —— 手改 menus.yml 槽位时最容易踩的坑
         Map<Integer, String> occupied = new LinkedHashMap<>();
         List<String> conflicts = new ArrayList<>();
-        for (MenuConfig.Button b : MenuManager.activeButtons(menu, cm)) {
+        for (MenusConfig.Button b : MenuManager.activeButtons(menu, cm)) {
             String previous = occupied.put(b.getSlot(), b.getId());
             if (previous != null) {
                 conflicts.add("槽位 " + b.getSlot() + "：" + previous + " 与 " + b.getId());
@@ -472,7 +472,7 @@ public final class SelfTest {
 
     /** 菜单钟：合成配方是否已注册、物品能否构建并被自身识别 */
     private static void checkMenuClock(SfpMain plugin, Report r) {
-        MenuConfig menu = plugin.getConfigManager().menu();
+        MenusConfig menu = plugin.getConfigManager().menu();
         if (!menu.isMenuClockEnabled()) {
             r.warn("菜单钟已按配置关闭（menu-clock.enabled=false）");
             return;
@@ -514,11 +514,11 @@ public final class SelfTest {
      * 鞘翅兑换配置检查：两种材料都是 0 会让按钮点了只能提示「不可用」，
      * 属于「配错了但没人会发现」的高危静默问题，单独查一遍。
      */
-    private static void checkElytraExchange(SfpMain plugin, MenuConfig menu, Report r) {
+    private static void checkElytraExchange(SfpMain plugin, MenusConfig menu, Report r) {
         int diamond = menu.getElytraDiamondCost();
         int debris = menu.getElytraDebrisCost();
         if (!menu.isElytraExchangeUsable()) {
-            r.fail("menu.yml 的 elytra-exchange.diamond-cost 与 debris-cost 都是 0 —— "
+            r.fail("menus.yml 的 elytra-exchange.diamond-cost 与 debris-cost 都是 0 —— "
                     + "鞘翅兑换按钮点了只会提示「不可用」，请至少把其中一项配成 ≥1");
             return;
         }
@@ -529,7 +529,7 @@ public final class SelfTest {
                 + (ways.size() > 1 ? "（优先扣钻石）" : ""));
 
         // 按钮 lore 是写死的文案，与配置不一致时提醒（否则界面显示和实际扣费对不上）
-        MenuConfig.Button button = menu.getButton(menu.getElytraButtonId());
+        MenusConfig.Button button = buttonByAction(menu, MenusConfig.Action.ELYTRA);
         if (button != null && button.getLore() != null && !button.getLore().isEmpty()) {
             String lore = String.join(" ", button.getLore());
             List<String> stale = new ArrayList<>();
@@ -589,17 +589,17 @@ public final class SelfTest {
     /**
      * 菜单按钮 lore 的「写死数字 / 关键字」漂移体检。
      * <p>
-     * lore 是 menu.yml 里的静态文案，不会自动跟随其它配置：例如把 rtp 冷却改成 20 分钟，
+     * lore 是 menus.yml 里的静态文案，不会自动跟随其它配置：例如把 rtp 冷却改成 20 分钟，
      * 按钮上仍然写着「10 分钟」，玩家看到的说明就与实际行为不符。这里把能自动比对的几项查出来，
      * 提示管理员手工同步（鞘翅兑换的数字由 {@link #checkElytraExchange} 单独检查）。
      * <p>
      * 无法自动比对的不查：菜单钟 lore 里的「泥土」是材质的中文名，代码里没有 Material→中文的映射表。
      */
-    private static void checkLoreDrift(SfpMain plugin, MenuConfig menu, Report r) {
+    private static void checkLoreDrift(SfpMain plugin, MenusConfig menu, Report r) {
         List<String> stale = new ArrayList<>();
 
         // 随机传送按钮：lore 里写死的冷却值
-        String rtpLore = buttonLore(menu, menu.getRtpButtonId());
+        String rtpLore = buttonLoreByAction(menu, MenusConfig.Action.RTP);
         if (rtpLore != null) {
             int seconds = plugin.getConfigManager().teleport().getRtpCooldownSeconds();
             if (seconds <= 0) {
@@ -613,18 +613,33 @@ public final class SelfTest {
             r.ok("菜单按钮 lore 与相关配置一致（随机传送冷却）");
         } else {
             r.warn("菜单按钮 lore 与配置不一致，玩家看到的说明会和实际行为不符："
-                    + String.join("；", stale) + "（请手工同步 menu.yml 里对应按钮的 lore）");
+                    + String.join("；", stale) + "（请手工同步 menus.yml 里对应按钮的 lore）");
         }
     }
 
     /** 取某按钮 lore 的合并文本；按钮不存在或无 lore 时返回 null */
-    private static String buttonLore(MenuConfig menu, String buttonId) {
-        MenuConfig.Button button = menu.getButton(buttonId);
+    private static String buttonLore(MenusConfig menu, String buttonId) {
+        MenusConfig.Button button = menu.getButton(buttonId);
         if (button == null || button.getLore() == null || button.getLore().isEmpty()) return null;
         return String.join(" ", button.getLore());
     }
 
-    private static String describeIngredients(MenuConfig menu) {
+    /** 按动作找按钮（2.17.0 起按钮不再有固定 id，动作直接写在按钮上） */
+    private static MenusConfig.Button buttonByAction(MenusConfig menus, String action) {
+        for (MenusConfig.Button button : menus.getButtons().values()) {
+            if (action.equals(button.getAction())) return button;
+        }
+        return null;
+    }
+
+    /** 按动作取按钮 lore 的合并文本；找不到或无 lore 时返回 null */
+    private static String buttonLoreByAction(MenusConfig menus, String action) {
+        MenusConfig.Button button = buttonByAction(menus, action);
+        if (button == null || button.getLore() == null || button.getLore().isEmpty()) return null;
+        return String.join(" ", button.getLore());
+    }
+
+    private static String describeIngredients(MenusConfig menu) {
         StringJoiner joiner = new StringJoiner(" + ");
         for (Material material : menu.getMenuClockIngredients()) {
             joiner.add(material.name());

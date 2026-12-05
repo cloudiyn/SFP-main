@@ -3,7 +3,7 @@ package cn.starfallplain.sfpmain.ui;
 import cn.starfallplain.sfpmain.SfpMain;
 import cn.starfallplain.sfpmain.config.ConfigManager;
 import cn.starfallplain.sfpmain.config.Messages;
-import cn.starfallplain.sfpmain.config.module.MenuConfig;
+import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import cn.starfallplain.sfpmain.menu.MenuManager;
 import io.papermc.paper.dialog.Dialog;
 import io.papermc.paper.registry.data.dialog.ActionButton;
@@ -58,7 +58,7 @@ public final class DialogMenu {
      */
     public static Dialog build(SfpMain plugin) {
         ConfigManager cm = plugin.getConfigManager();
-        MenuConfig menuConfig = cm.menu();
+        MenusConfig menus = cm.menu();
 
         ClickCallback.Options options = ClickCallback.Options.builder()
                 .uses(1)
@@ -66,8 +66,8 @@ public final class DialogMenu {
                 .build();
 
         List<ActionButton> buttons = new ArrayList<>();
-        for (MenuConfig.Button button : MenuManager.activeButtons(menuConfig, cm)) {
-            String action = MenuManager.resolveAction(button, menuConfig);
+        for (MenusConfig.Button button : MenuManager.activeButtons(menus, cm)) {
+            String action = MenuManager.resolveAction(button);
             Component label = Messages.deserialize(button.getName());
 
             ActionButton.Builder builder = ActionButton.builder(label);
@@ -93,7 +93,7 @@ public final class DialogMenu {
 
         if (buttons.isEmpty()) return null;
 
-        Component title = Messages.deserialize(menuConfig.getTitle());
+        Component title = Messages.deserialize(menus.getTitle());
         return Dialog.create(builder -> builder
                 .empty()
                 .base(DialogBase.builder(title)
@@ -103,7 +103,7 @@ public final class DialogMenu {
     }
 
     /** 把 lore 多行合成一个 tooltip 组件；没有 lore 返回 null */
-    private static Component buildTooltip(MenuConfig.Button button) {
+    private static Component buildTooltip(MenusConfig.Button button) {
         if (button.getLore() == null || button.getLore().isEmpty()) return null;
         Component tooltip = Component.empty();
         boolean first = true;

@@ -12,7 +12,7 @@ import org.bukkit.inventory.ItemStack;
 /**
  * 菜单钟的右键交互：手持菜单钟右键即打开主菜单。
  * <p>
- * 触发范围由 menu.yml 的 {@code menu-clock.trigger} 决定：
+ * 触发范围由 menus.yml 的 {@code menu-clock.trigger} 决定：
  * <ul>
  *   <li>{@code both}（默认）—— 看向方块或空气都触发，并取消该次方块交互
  *       （避免「拿着钟还想开箱子」这类冲突，行为可预期）</li>

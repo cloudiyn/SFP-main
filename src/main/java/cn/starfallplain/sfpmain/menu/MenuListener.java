@@ -12,7 +12,7 @@ import org.bukkit.event.inventory.InventoryDragEvent;
  * <p>
  * 点击行为由 MenuManager 写入的槽位动作映射驱动，实际执行统一走
  * {@link MenuManager#runAction} —— 与 dialogUI 的回调**共用同一套动作逻辑**，
- * 因此新增/调整按钮只需改 menu.yml，两种界面自动保持一致。
+ * 因此新增/调整按钮只需改 menus.yml，两种界面自动保持一致。
  */
 public class MenuListener implements Listener {
 

@@ -463,7 +463,7 @@ menu:
   elytra-misconfigured: "<red>鞘翅兑换当前不可用，请联系管理员。</red>"
 
 # ---------- dialogUI（Paper 弹窗界面）----------
-# 主菜单弹窗的按钮文案取自 menu.yml 的 buttons.*；这里放列表类弹窗（家 / 传送点 / 选人）的文案。
+# 主菜单弹窗的按钮文案取自 menus.yml 的 buttons.*；这里放列表类弹窗（家 / 传送点 / 选人）的文案。
 # 列表标题复用 home.title / warp.title / tpa.gui-title（含 {page} {pages} 占位符），
 # 翻页按钮复用 teleport.prev / next / first / last，返回按钮复用 common.back-to-menu。
 dialogui:

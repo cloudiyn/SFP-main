@@ -3,7 +3,7 @@
 # ----------------------------------------------------------
 # 本插件按功能包拆分配置文件，一个包一份：
 #   config.yml       本文件，全局项（工作模式 / 调试开关）
-#   menu.yml         菜单（menu 包）
+#   menus.yml         菜单（menu 包）
 #   clean.yml        自动扫地（clean 包）
 #   trashbin.yml     垃圾桶（trashbin 包）
 #   teleport.yml     传送（teleport 包：/back、/home、/warp、/tpa、/rtp）
@@ -37,5 +37,5 @@ mode: full
 # 调试模式：开启后在控制台输出更详细的运行日志
 debug: false
 
-# 旧版菜单标题位置（兼容保留，新配置请用 menu.yml 的 title）
+# 旧版菜单标题位置（兼容保留，新配置请用 menus.yml 的 title）
 menu-title: "<rainbow><b><i>星落平原 菜单</i></b></rainbow>"

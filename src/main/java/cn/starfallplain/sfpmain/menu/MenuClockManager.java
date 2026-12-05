@@ -3,7 +3,7 @@ package cn.starfallplain.sfpmain.menu;
 import cn.starfallplain.sfpmain.SfpMain;
 import cn.starfallplain.sfpmain.config.ConfigManager;
 import cn.starfallplain.sfpmain.config.Messages;
-import cn.starfallplain.sfpmain.config.module.MenuConfig;
+import cn.starfallplain.sfpmain.config.module.MenusConfig;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -20,7 +20,7 @@ import java.util.StringJoiner;
 /**
  * 菜单钟：把「泥土」之类的材料放进合成格，合出一个手持右键即可打开菜单的钟形物品。
  * <p>
- * 物品与配方全部由 menu.yml 的 {@code menu-clock} 段驱动：
+ * 物品与配方全部由 menus.yml 的 {@code menu-clock} 段驱动：
  * 材质、显示名、描述、附魔光效、触发方式、配方材料都可调。
  * <p>
  * 识别方式用 {@link org.bukkit.persistence.PersistentDataContainer}（PDC）打标记，
@@ -30,7 +30,7 @@ import java.util.StringJoiner;
 public final class MenuClockManager {
 
     private final SfpMain plugin;
-    private final MenuConfig config;
+    private final MenusConfig config;
 
     /** 合成配方键（注册 / 注销用） */
     private final NamespacedKey recipeKey;
@@ -44,7 +44,7 @@ public final class MenuClockManager {
         this.itemKey = new NamespacedKey(plugin, "menu_clock_item");
     }
 
-    public MenuConfig getConfig() {
+    public MenusConfig getConfig() {
         return config;
     }
 

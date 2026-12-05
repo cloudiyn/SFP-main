@@ -5,6 +5,8 @@ import cn.starfallplain.sfpmain.display.ScoreboardManager;
 import cn.starfallplain.sfpmain.display.TabManager;
 import cn.starfallplain.sfpmain.ui.MenuUiCommand;
 import cn.starfallplain.sfpmain.ui.UiPreferenceStore;
+import cn.starfallplain.sfpmain.ui.dialog.DialogEngineBridge;
+import cn.starfallplain.sfpmain.ui.dialog.SfpDialogMenus;
 import cn.starfallplain.sfpmain.chain.ChainListener;
 import cn.starfallplain.sfpmain.chain.ChainManager;
 import cn.starfallplain.sfpmain.clean.CleanTimePlaceholder;
@@ -73,6 +75,10 @@ public final class SfpMain extends JavaPlugin {
     private ScoreboardManager scoreboardManager;
     /** 菜单钟：合成获得、右键打开菜单（menu 包） */
     private MenuClockManager menuClockManager;
+    /** DialogEngine 反射桥；未安装 / 版本不匹配时为 null（自动退回 Paper 弹窗） */
+    private DialogEngineBridge dialogBridge;
+    /** 注册到 DialogEngine 的弹窗（主菜单 / 家 / 传送点 / 玩家传送） */
+    private SfpDialogMenus dialogMenus;
     /** 处罚系统：定时封禁 / 禁言 / 踢出 / 警告（punish 包，独立 data/punish.db） */
     private PunishManager punishManager;
 
@@ -98,6 +104,7 @@ public final class SfpMain extends JavaPlugin {
             setupTeleport();
             setupBot();
             setupUiPreferences();
+            setupDialogEngine();
             setupMenu();
             setupMenuClock();
             setupTab();
@@ -156,6 +163,11 @@ public final class SfpMain extends JavaPlugin {
         // 注销菜单钟的合成配方（否则会留下一个合得出来但用不了的物品）
         if (menuClockManager != null) {
             menuClockManager.unregisterRecipe();
+        }
+        // 注销注册到 DialogEngine 的弹窗（否则重载后残留旧按钮）
+        if (dialogMenus != null) {
+            dialogMenus.unregister();
+            dialogMenus = null;
         }
         // 关闭处罚数据库连接
         if (punishManager != null) {
@@ -398,6 +410,26 @@ public final class SfpMain extends JavaPlugin {
     }
 
     /**
+     * 弹窗界面（DialogEngine）：把主菜单、家列表、传送点、玩家传送注册成外部弹窗。
+     * <p>
+     * 全程走反射桥 {@link DialogEngineBridge}，DialogEngine 缺席或版本不匹配时静默降级 ——
+     * 菜单仍可用，只是弹窗界样式退回 Paper 自带的 Dialog 实现。
+     */
+    private void setupDialogEngine() {
+        if (!configManager.menu().isEnabled()) {
+            return;
+        }
+        dialogBridge = DialogEngineBridge.create(this);
+        if (dialogBridge == null) {
+            getLogger().info("未检测到 DialogEngine，弹窗界面使用 Paper 自带 Dialog 实现。");
+            return;
+        }
+        dialogMenus = new SfpDialogMenus(this, dialogBridge);
+        dialogMenus.register();
+        getLogger().info("DialogEngine 弹窗已注册（主菜单 / 家 / 传送点 / 玩家传送）。");
+    }
+
+    /**
      * 处罚系统：定时封禁 / 禁言 / 踢出 / 警告。
      * <p>
      * 数据存独立的 {@code data/punish.db}（旧版根目录自动迁移）；命令在 {@link #registerCommands()} 里统一注册。
@@ -487,6 +519,12 @@ public final class SfpMain extends JavaPlugin {
     public boolean reloadAll() {
         try {
             configManager.reload();
+            // 菜单配置可能变了（按钮 / 文案）：弹窗要重新注册，否则玩家看到的还是旧按钮
+            if (dialogMenus != null) {
+                dialogMenus.unregister();
+                dialogMenus = null;
+            }
+            setupDialogEngine();
             return true;
         } catch (Throwable t) {
             getLogger().warning("重载配置失败：" + t.getMessage());
@@ -554,6 +592,11 @@ public final class SfpMain extends JavaPlugin {
     /** 菜单钟管理器；菜单或菜单钟关闭时为 null */
     public MenuClockManager getMenuClockManager() {
         return menuClockManager;
+    }
+
+    /** DialogEngine 弹窗集合；未安装 DialogEngine 或菜单关闭时为 null */
+    public SfpDialogMenus getDialogMenus() {
+        return dialogMenus;
     }
 
     /** 处罚管理器；punish.yml 关闭时为 null */

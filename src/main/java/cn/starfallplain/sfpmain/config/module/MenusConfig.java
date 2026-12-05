@@ -2,28 +2,82 @@ package cn.starfallplain.sfpmain.config.module;
 
 import cn.starfallplain.sfpmain.config.AbstractConfig;
 import org.bukkit.Material;
+import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * 主菜单配置（menu.yml）：
- * 标题、行数、边框玻璃，以及每个按钮的槽位/材质/名称/描述/动作。
+ * 菜单配置（menus.yml，2.17.0 起的新格式）。
  * <p>
- * 按钮在 menu.yml 中以 {@code buttons.<id>} 定义，每个按钮字段：
+ * 与旧版 {@code menu.yml} 相比，新格式把「按钮 id → 功能」的两层间接绑定
+ * （{@code bind.*-button}）取消了：每个按钮自带 {@code action} 字段，
+ * 点一下做什么直接写在按钮里，少一层配置、少一处可能配错的地方。
+ * <p>
+ * 新格式的按钮字段：
  * <pre>
  *   enabled        是否显示
- *   slot           所在槽位（行数决定的上限内）
- *   material       Bukkit Material
+ *   icon           图标材质（Bukkit Material）；箱子界面做物品，弹窗界面做图标
  *   name           显示名（MiniMessage）
- *   lore           描述（MiniMessage 列表，可空）
- *   command        点击执行的命令（不含斜杠；留空表示由插件内部处理）
+ *   lore           描述（MiniMessage 列表，可空；弹窗界面会合并成 tooltip）
+ *   action         点击行为，见 {@link Action}
+ *   permission     额外的查看权限（留空 = 不限制）
+ *   slot           箱子界面的槽位（-1 = 只在弹窗界面出现）
  * </pre>
+ * 旧格式（{@code menu.yml}）不做字段级迁移：检测到就直接删掉，
+ * 由插件写出一份新格式的默认配置，避免半吊子配置留下暗坑。
  */
-public final class MenuConfig extends AbstractConfig {
+public final class MenusConfig extends AbstractConfig {
+
+    /** 新配置文件名 */
+    public static final String FILE_NAME = "menus.yml";
+    /** 旧配置文件名（2.16.x 的 menu.yml） */
+    public static final String LEGACY_FILE_NAME = "menu.yml";
+    /** 当前配置格式版本 */
+    public static final int FORMAT_VERSION = 2;
+
+    /**
+     * 按钮点击行为。
+     * <p>
+     * 内部动作用常量表示；执行外部命令用 {@link #COMMAND_PREFIX} + 命令（不含斜杠）。
+     */
+    public static final class Action {
+        /** 返回上一位置 */
+        public static final String BACK = "back";
+        /** 打开家列表 */
+        public static final String HOME = "home";
+        /** 打开传送点列表 */
+        public static final String WARP = "warp";
+        /** 打开垃圾桶 */
+        public static final String TRASHBIN = "trashbin";
+        /** 打开玩家传送目标选择 */
+        public static final String TPA = "tpa";
+        /** 随机传送 */
+        public static final String RTP = "rtp";
+        /** 鞘翅兑换 */
+        public static final String ELYTRA = "elytra";
+        /** 切换弹窗 / 箱子界面 */
+        public static final String TOGGLE_UI = "toggle-ui";
+        /** 执行命令前缀，后面接命令（不含斜杠），例如 {@code command:dom} */
+        public static final String COMMAND_PREFIX = "command:";
+
+        private Action() {
+        }
+
+        /** 是否为「执行外部命令」型动作 */
+        public static boolean isCommand(String action) {
+            return action != null && action.startsWith(COMMAND_PREFIX);
+        }
+
+        /** 取出命令型动作里的命令文本（非命令型返回 null） */
+        public static String commandOf(String action) {
+            return isCommand(action) ? action.substring(COMMAND_PREFIX.length()).trim() : null;
+        }
+    }
 
     /**
      * 单个按钮定义。
@@ -32,46 +86,63 @@ public final class MenuConfig extends AbstractConfig {
         private final String id;
         private final boolean enabled;
         private final int slot;
-        private final Material material;
+        private final Material icon;
         private final String name;
         private final List<String> lore;
-        private final String command;
+        private final String action;
+        private final String permission;
 
-        Button(String id, boolean enabled, int slot, Material material,
-               String name, List<String> lore, String command) {
+        Button(String id, boolean enabled, int slot, Material icon,
+               String name, List<String> lore, String action, String permission) {
             this.id = id;
             this.enabled = enabled;
             this.slot = slot;
-            this.material = material;
+            this.icon = icon;
             this.name = name;
             this.lore = lore;
-            this.command = command;
+            this.action = action;
+            this.permission = permission;
         }
 
         public String getId() { return id; }
 
         public boolean isEnabled() { return enabled; }
 
+        /** 箱子界面槽位；-1 表示只在弹窗界面出现 */
         public int getSlot() { return slot; }
 
-        public Material getMaterial() { return material; }
+        public Material getIcon() { return icon; }
 
         public String getName() { return name; }
 
         public List<String> getLore() { return lore; }
 
-        public String getCommand() { return command; }
+        /** 点击行为（Action 常量或 {@code command:xxx}；空串 = 纯展示） */
+        public String getAction() { return action; }
+
+        /** 额外查看权限（空 = 不限制） */
+        public String getPermission() { return permission; }
 
         /** 该按钮是否可见（所属模块开关由 MenuManager 另行判断） */
         public boolean isVisible() {
             return enabled;
         }
+
+        /** 是否为「点了有反应」的按钮 */
+        public boolean hasAction() {
+            return action != null && !action.isBlank();
+        }
     }
 
-    // 主菜单
+    // 总开关
     private boolean enabled;
+    // 标题
     private String title;
+    // 弹窗界面列数
+    private int columns;
+    // 箱子界面行数
     private int rows;
+    // 边框
     private boolean fillBorder;
     private List<Material> borderMaterials;
 
@@ -82,25 +153,6 @@ public final class MenuConfig extends AbstractConfig {
     // 即便绕开 NPE，初始化器随后也会把 onLoaded() 填好的内容覆盖成空表。
     // 因此改为在 onLoaded() 内部新建。
     private Map<String, Button> buttons;
-
-    // 垃圾桶按钮 id（用于绑定模块开关）
-    private String trashBinButtonId;
-    // 传送相关按钮 id（home / warp / back）
-    private String homeButtonId;
-    private String warpButtonId;
-    private String backButtonId;
-    // 玩家传送（tpa）按钮 id
-    private String tpaButtonId;
-    // 随机传送（rtp）按钮 id
-    private String rtpButtonId;
-    // 鞘翅兑换按钮 id
-    private String elytraButtonId;
-    // 鞘翅兑换消耗的钻石数量（0 = 不接受钻石）
-    private int elytraDiamondCost;
-    // 鞘翅兑换消耗的下界残骸数量（0 = 不接受残骸）
-    private int elytraDebrisCost;
-    // 界面样式切换按钮 id
-    private String uiToggleButtonId;
 
     // 玩家头颅位置
     private boolean showPlayerHead;
@@ -118,19 +170,58 @@ public final class MenuConfig extends AbstractConfig {
     /** 玩家进服时提示「可以合成菜单钟」的消息（列表，逐行发送；空 = 不提示） */
     private List<String> menuClockJoinNotice;
 
+    // 鞘翅兑换消耗
+    private int elytraDiamondCost;
+    private int elytraDebrisCost;
+
     // 权限
     private String openPermission;
     private String permissionMessage;
 
-    public MenuConfig(JavaPlugin plugin) {
-        super(plugin, "menu.yml");
+    public MenusConfig(JavaPlugin plugin) {
+        super(plugin, FILE_NAME);
+    }
+
+    /**
+     * 老格式检测与清理（2.17.0）。
+     * <p>
+     * ① 存在旧版 {@code menu.yml} → 直接删除；
+     * ② {@code menus.yml} 的 {@code format} 小于当前版本 → 也删除，让插件重新写出默认配置。
+     * <p>
+     * 这一步必须在 {@link MenusConfig} 被构造**之前**调用。
+     *
+     * @return 是否发生了删除（用于日志措辞与自检）
+     */
+    public static boolean migrateLegacy(JavaPlugin plugin) {
+        boolean changed = false;
+        File dataFolder = plugin.getDataFolder();
+        if (!dataFolder.exists() && !dataFolder.mkdirs()) {
+            plugin.getLogger().warning("无法创建插件数据目录，旧菜单配置清理可能失败。");
+        }
+        File legacy = new File(dataFolder, LEGACY_FILE_NAME);
+        if (legacy.isFile() && legacy.delete()) {
+            changed = true;
+            plugin.getLogger().info("检测到旧版菜单配置 " + LEGACY_FILE_NAME
+                    + "（2.16.x 格式），已删除；菜单配置改用 " + FILE_NAME + "（格式 " + FORMAT_VERSION + "）。");
+        }
+        File current = new File(dataFolder, FILE_NAME);
+        if (current.isFile()) {
+            int format = YamlConfiguration.loadConfiguration(current).getInt("format", 1);
+            if (format < FORMAT_VERSION && current.delete()) {
+                changed = true;
+                plugin.getLogger().info("检测到旧格式的 " + FILE_NAME + "（format: " + format
+                        + "），已删除；将重新生成格式 " + FORMAT_VERSION + " 的默认配置。");
+            }
+        }
+        return changed;
     }
 
     @Override
     protected void onLoaded() {
         enabled = getBoolean("enabled", true);
         title = getString("title", "<rainbow><b><i>星落平原 菜单</i></b></rainbow>");
-        rows = Math.max(1, Math.min(6, getInt("rows", 3)));
+        columns = Math.max(1, Math.min(6, getInt("columns", 3)));
+        rows = Math.max(1, Math.min(6, getInt("rows", 5)));
         fillBorder = getBoolean("border.fill", true);
         borderMaterials = readMaterials("border.materials");
         if (borderMaterials.isEmpty()) {
@@ -164,22 +255,13 @@ public final class MenuConfig extends AbstractConfig {
                             + "<rainbow>菜单钟</rainbow><gray>，手持右键即可打开菜单。</gray>");
         }
 
-        trashBinButtonId = getString("bind.trashbin-button", "trashbin");
-        homeButtonId = getString("bind.home-button", "home");
-        warpButtonId = getString("bind.warp-button", "warp");
-        backButtonId = getString("bind.back-button", "back");
-        tpaButtonId = getString("bind.tpa-button", "tpa");
-        rtpButtonId = getString("bind.rtp-button", "rtp");
-        elytraButtonId = getString("bind.elytra-button", "elytra");
         // 兑换代价（2.10.2 起支持「钻石 或 下界残骸」二选一）：
         // 两个都填则优先扣钻石，钻石不够再试残骸；填 0 表示不接受该材料。
-        // 兼容旧配置：老的单个 cost 键仍按「钻石数量」读取。
         int legacyCost = getInt("elytra-exchange.cost", 0);
         elytraDiamondCost = Math.max(0, getInt("elytra-exchange.diamond-cost", legacyCost > 0 ? legacyCost : 64));
         elytraDebrisCost = Math.max(0, getInt("elytra-exchange.debris-cost", 8));
-        uiToggleButtonId = getString("bind.ui-toggle-button", "ui-toggle");
 
-        openPermission = getString("permission", "sfpmenu.player");
+        openPermission = getString("open-permission", "sfpmenu.player");
         permissionMessage = getString("permission-message", "你没有权限使用此命令");
 
         // 每次加载都重建：既规避构造期的字段初始化顺序问题（见字段声明处注释），
@@ -191,11 +273,12 @@ public final class MenuConfig extends AbstractConfig {
                 String base = normalize("buttons") + "." + id;
                 boolean btnEnabled = getBoolean(base + ".enabled", true);
                 int slot = getInt(base + ".slot", -1);
-                Material material = readMaterial(base + ".material", Material.STONE);
+                Material icon = readMaterial(base + ".icon", Material.STONE);
                 String name = getString(base + ".name", id);
                 List<String> lore = getStringList(base + ".lore");
-                String command = getString(base + ".command", "");
-                buttons.put(id, new Button(id, btnEnabled, slot, material, name, lore, command));
+                String action = getString(base + ".action", "").trim();
+                String permission = getString(base + ".permission", "").trim();
+                buttons.put(id, new Button(id, btnEnabled, slot, icon, name, lore, action, permission));
             }
         }
     }
@@ -204,7 +287,7 @@ public final class MenuConfig extends AbstractConfig {
         String raw = getString(path, def.name());
         Material material = Material.matchMaterial(raw.trim());
         if (material == null) {
-            plugin.getLogger().warning("menu.yml 中无效的材质 '" + raw + "'（" + path + "），已回退为 " + def.name());
+            plugin.getLogger().warning(FILE_NAME + " 中无效的材质 '" + raw + "'（" + path + "），已回退为 " + def.name());
             return def;
         }
         return material;
@@ -217,7 +300,7 @@ public final class MenuConfig extends AbstractConfig {
             if (material != null) {
                 list.add(material);
             } else {
-                plugin.getLogger().warning("menu.yml 中无效的材质 '" + raw + "'（" + path + "）已跳过");
+                plugin.getLogger().warning(FILE_NAME + " 中无效的材质 '" + raw + "'（" + path + "）已跳过");
             }
         }
         return list;
@@ -226,6 +309,9 @@ public final class MenuConfig extends AbstractConfig {
     public boolean isEnabled() { return enabled; }
 
     public String getTitle() { return title; }
+
+    /** 弹窗界面的列数 */
+    public int getColumns() { return columns; }
 
     public int getRows() { return rows; }
 
@@ -241,32 +327,14 @@ public final class MenuConfig extends AbstractConfig {
         return id == null ? null : buttons.get(id);
     }
 
-    public String getTrashBinButtonId() { return trashBinButtonId; }
-
-    public String getHomeButtonId() { return homeButtonId; }
-
-    public String getWarpButtonId() { return warpButtonId; }
-
-    public String getBackButtonId() { return backButtonId; }
-
-    public String getTpaButtonId() { return tpaButtonId; }
-
-    public String getRtpButtonId() { return rtpButtonId; }
-
-    public String getElytraButtonId() { return elytraButtonId; }
-
-    /** 兑换一个鞘翅需要的钻石数量（0 = 不接受钻石） */
-    public int getElytraDiamondCost() { return elytraDiamondCost; }
-
-    /** 兑换一个鞘翅需要的下界残骸数量（0 = 不接受残骸） */
-    public int getElytraDebrisCost() { return elytraDebrisCost; }
-
     /** 两种材料都没配（都填 0）时按钮点了没反应，这里给个兜底：至少要能兑换一次 */
     public boolean isElytraExchangeUsable() {
         return elytraDiamondCost > 0 || elytraDebrisCost > 0;
     }
 
-    public String getUiToggleButtonId() { return uiToggleButtonId; }
+    public int getElytraDiamondCost() { return elytraDiamondCost; }
+
+    public int getElytraDebrisCost() { return elytraDebrisCost; }
 
     public boolean isShowPlayerHead() { return showPlayerHead; }
 

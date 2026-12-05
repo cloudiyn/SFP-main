@@ -8,7 +8,7 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * /menu 与 /m：打开主菜单。权限与提示文案来自 menu.yml。
+ * /menu 与 /m：打开主菜单。权限与提示文案来自 menus.yml。
  * <p>
  * Paper 插件不能用 plugin.yml 声明命令，故改为实现 {@link BasicCommand}，
  * 由主类在 {@code LifecycleEvents.COMMANDS} 中注册（/m 作为别名注册）。
