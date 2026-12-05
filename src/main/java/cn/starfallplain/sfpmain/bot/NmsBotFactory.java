@@ -309,11 +309,11 @@ final class NmsBotFactory {
         // 关键一步：给假连接装上 netty channel。
         // placeNewPlayer 会向这个连接写登录相关的数据包，Connection.channel 为 null 时会在
         // channel.writeAndFlush(...) 处 NPE（真机验证时就是这么失败的）。
-        // EmbeddedChannel 是 netty 自带的测试用 channel：它是「已连接」状态，写入只会进
-        // 自己的 outbound 队列而不会真的发网络 —— 正好当作一个吞包的黑洞。
+        // FakeChannel 是继承 EmbeddedChannel 的「假连接」：它是「已连接」状态，写入只会进
+        // 自己的 outbound 队列而不会真的发网络 —— 正好当作一个吞包的黑洞；
+        // 类名必须叫 FakeChannel，网络层插件（QLInstruments / SparrowUI 等）按类名识别假连接。
         // 队列会由 BotManager 定期清空，避免长期运行堆积。
-        Class<?> embeddedChannelClass = Class.forName("io.netty.channel.embedded.EmbeddedChannel");
-        Object channel = embeddedChannelClass.getConstructor().newInstance();
+        Object channel = new FakeChannel();
         // Connection.channel 是 public 字段
         connectionClass.getField("channel").set(connection, channel);
 
